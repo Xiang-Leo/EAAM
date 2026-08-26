@@ -12,7 +12,7 @@ sys.path.append(str(Path(__file__).parent.parent / "backend"))
 
 from app.main import app
 from app.database import get_db, Base
-from app.models import Sample, Taxon, TaxonomyAbundance
+from app.models import AuditLog, Sample, Taxon, TaxonomyAbundance
 
 # 使用临时内存 SQLite 数据库用于测试
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
@@ -32,13 +32,12 @@ def override_get_db():
     finally:
         db.close()
 
-app.dependency_overrides[get_db] = override_get_db
-
 client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
 def setup_db():
+    app.dependency_overrides[get_db] = override_get_db
     # 每次测试前建表
     Base.metadata.create_all(bind=engine)
     
@@ -71,11 +70,13 @@ def setup_db():
     db.add(abund1)
     db.add(abund2)
     db.commit()
+    db.close()
     
     yield  # 运行测试
     
     # 测试后清空表
     Base.metadata.drop_all(bind=engine)
+    app.dependency_overrides.pop(get_db, None)
 
 
 def test_health_check():
@@ -146,3 +147,31 @@ def test_get_top_taxa():
     
     # Streptococcus 在 Sample 1 (0.5) 和 Sample 2 (0.8)，均值为 (0.5+0.8)/2 = 0.65
     assert abs(taxon["mean_abundance"] - 0.65) < 1e-5
+
+
+def test_admin_login_rate_limit_and_failure_audit():
+    """同一来源的连续失败登录会被限速，并留下失败审计记录。"""
+    payload = {"username": "rate-limit-test-user", "password": "wrong-password"}
+
+    for _ in range(5):
+        response = client.post("/api/admin/login", json=payload)
+        assert response.status_code == 401
+
+    blocked = client.post("/api/admin/login", json=payload)
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+    db = TestingSessionLocal()
+    try:
+        failures = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.username == payload["username"],
+                AuditLog.action == "admin.login",
+                AuditLog.status == "failed",
+            )
+            .count()
+        )
+        assert failures == 5
+    finally:
+        db.close()

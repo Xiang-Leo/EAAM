@@ -10,10 +10,12 @@ services:
       - ./uploads:/app/uploads
       - ./backend/ancient_calculus.db:/app/ancient_calculus.db
     environment:
-      - DATABASE_URL=sqlite:////app/ancient_calculus.db
-      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-change-me}
-      - ADMIN_UPLOAD_DIR=/app/uploads
+      DATABASE_URL: sqlite:////app/ancient_calculus.db
+      APP_ENV: production
+      CORS_ORIGINS: '${CORS_ORIGINS:-[]}'
+      ADMIN_USERNAME: '${ADMIN_USERNAME:-admin}'
+      ADMIN_PASSWORD: '${ADMIN_PASSWORD:?Set a unique ADMIN_PASSWORD in .env}'
+      ADMIN_UPLOAD_DIR: /app/uploads
 
   frontend:
     build:
@@ -25,6 +27,6 @@ services:
         - NEXT_PUBLIC_API_BASE_URL=
         - API_PROXY_TARGET=http://backend:8000
     ports:
-      - "127.0.0.1:9039:3000"
+      - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-9039}:3000"
     depends_on:
       - backend

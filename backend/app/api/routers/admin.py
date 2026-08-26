@@ -9,9 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -23,8 +23,8 @@ router = APIRouter()
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
 
 
 class LoginResponse(BaseModel):
@@ -69,7 +69,7 @@ class BackupRequest(BaseModel):
 
 
 class ImportRequest(BaseModel):
-    field_mapping: dict[str, str] = {}
+    field_mapping: dict[str, str] = Field(default_factory=dict)
 
 
 class AdminUserCreate(BaseModel):
@@ -208,8 +208,18 @@ def get_current_admin(
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
-    token, user, expires_at = admin_service.login(db, payload.username, payload.password)
+def login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> LoginResponse:
+    client_ip = request.client.host if request.client else None
+    token, user, expires_at = admin_service.login(
+        db,
+        payload.username,
+        payload.password,
+        client_ip=client_ip,
+    )
     return LoginResponse(
         token=token,
         expires_at=expires_at.isoformat() + "Z",
