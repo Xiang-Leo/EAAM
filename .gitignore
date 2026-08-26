@@ -7,13 +7,17 @@ dist/
 build/
 venv/
 .venv/
-tests/
-tmp
+tmp/
 uploads/
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Database (contains real data, do not commit)
 data/eaam.db
 ancient_calculus.db
+*.db-wal
+*.db-shm
 
 # Environment variables (contains server IP and secrets)
 .env

@@ -85,7 +85,7 @@ API 服务将运行在 `http://localhost:8000`。
 你可以在 `http://localhost:8000/docs` 访问全自动生成的 Swagger 交互式文档。
 
 ## 8. 前端启动方式
-前端采用 Next.js 14 + React + Tailwind CSS 构建：
+前端采用 Next.js 16 + React + Tailwind CSS 构建，需要 Node.js 20.9 或更高版本：
 ```bash
 cd frontend
 # 安装 Node.js 依赖
@@ -98,20 +98,26 @@ npm run dev
 ## 9. Docker 启动方式
 为方便服务器部署，本仓库提供了一键容器化配置方案：
 ```bash
-# 根目录下执行（请确保已基于 .env.example 建立 .env 文件，并配置正确）
+# 根目录下执行。先复制配置并设置唯一的强管理员密码。
+cp .env.example .env
+# 可用 openssl rand -base64 32 生成密码，再填入 .env 的 ADMIN_PASSWORD。
 docker compose up --build
 ```
+若 `ADMIN_PASSWORD` 为空、仍为 `change-me` 或少于 12 个字符，production 配置会拒绝启动。
+
 执行完毕后：
-- 前端页面: `http://localhost:9039`
-- 后端 API: `http://localhost:9040`
+- 前端页面：`http://localhost:9039`
+- 后端 API：默认不发布宿主机端口，只能由前端容器通过 `http://backend:8000` 访问
 
 前端默认通过同源 `/api/*` 访问接口，并由 Next.js 容器代理到后端容器
-`http://backend:8000`。部署到 ECS 时，浏览器只需要能访问前端地址
-`http://<服务器公网 IP>:9039`；后端 `9040` 端口只作为可选调试入口，不应写入
-`NEXT_PUBLIC_API_BASE_URL`。默认情况下请保持 `NEXT_PUBLIC_API_BASE_URL=` 为空。
+`http://backend:8000`。默认只绑定宿主机回环地址 `127.0.0.1:9039`。公网部署应在前端
+增加 HTTPS 反向代理；确需直接绑定所有网卡时，在 `.env` 中设置
+`FRONTEND_BIND_ADDRESS=0.0.0.0`，并同时配置防火墙。不要把内部后端地址写入
+`NEXT_PUBLIC_API_BASE_URL`，默认保持该值为空。
 
-Docker 后端默认读取镜像内的 `backend/ancient_calculus.db`。如需重新导入数据，请先运行
-`python scripts/import_to_db.py --reset` 生成该数据库，再重新构建后端镜像。
+Docker 后端通过 bind mount 读取宿主机的 `backend/ancient_calculus.db`。数据库及
+SQLite 的 `-wal`/`-shm` 运行文件不再由 Git 分发。首次部署前请运行
+`python scripts/import_to_db.py --reset` 生成本地数据库，或放置经过验证的数据库文件。
 
 ### 管理员后台（第一期）
 
@@ -124,8 +130,12 @@ Docker 后端默认读取镜像内的 `backend/ancient_calculus.db`。如需重�
 
 ```bash
 ADMIN_USERNAME=admin
-ADMIN_PASSWORD=请替换为强密码
+ADMIN_PASSWORD=请替换为唯一且至少12字符的强密码
 ```
+
+生产环境的 CORS 来源必须通过 JSON 数组显式配置；同源代理部署保持
+`CORS_ORIGINS=[]` 即可。例如仅允许独立前端域名时使用
+`CORS_ORIGINS=["https://eaam.example.org"]`。系统不允许 credentials 与通配符 `*` 同时启用。
 
 后台第一期支持：
 
@@ -146,6 +156,26 @@ ADMIN_PASSWORD=请替换为强密码
 上传文件和导入报告会保存到宿主机 `./uploads`，并通过 Docker 挂载到后端容器 `/app/uploads`。
 SQLite 数据库文件通过 `./backend/ancient_calculus.db:/app/ancient_calculus.db` 挂载，后台导入、删除、恢复后的数据会保留在宿主机文件中。
 数据库备份会保存到 `./uploads/backups`。当前备份 / 恢复功能面向 SQLite 部署；若切换到 PostgreSQL，应改用 `pg_dump` / `pg_restore` 工作流。
+
+### 测试与发布检查
+
+根目录执行：
+
+```bash
+# 全部后端与数据脚本测试
+make test
+
+# 后端测试 + 前端 lint/build（前端依赖需先 npm ci）
+make verify
+```
+
+GitHub Actions 会在 push 和 pull request 时执行相同的后端测试及前端 lint/build。
+
+### 数据与 Git 安全
+
+SQLite 主库、WAL/SHM 和环境变量文件均不得提交。当前改动只停止这些文件继续被 Git
+追踪，并不会清除历史提交中的副本。若数据库包含真实、受限或未发表数据，仓库维护者
+必须另行评估历史重写、访问令牌轮换和仓库重新分发；未经协同不要直接重写共享历史。
 
 后台第三期支持：
 
@@ -184,7 +214,7 @@ EAAM 项目具有极高的扩展性，未来计划支持以下增强功能：
 2. **通用的生化注释库**：支持整合 KEGG, eggNOG, HUMAnN 等国际通用数据库的数据比对结果和通路映射。
 3. **Map Visualization（地图可视化）**：由于具备 `latitude/longitude` 字段，后续版本将集成 GeoJSON 将样品在地图上进行空间投影分析。
 4. **Timeline Visualization（时间轴可视化）**：依托 `estimated_year` 进行时间序列维度的滑动趋势图展示。
-5. **DeepSeek AI Query**：接入真正的 DeepSeek API 以替代现有的简单规则引擎，使 AI 完全具备生成任意复杂交叉查询和自动生信知识解读的能力。
+5. **受约束的 AI Query**：先建立白名单查询 DSL、评测集与审计机制，再评估接入大模型；模型不得直接生成并执行 SQL，也不应把生成内容当作科研结论。
 
 ---
 

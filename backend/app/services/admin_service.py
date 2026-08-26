@@ -12,7 +12,10 @@ import json
 import re
 import secrets
 import shutil
+import threading
+import time
 import uuid
+from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterable
@@ -39,6 +42,8 @@ from app.models import (
 PBKDF2_ITERATIONS = 200_000
 ALLOWED_EXTENSIONS = {".csv", ".tsv"}
 TEXT_ENCODINGS = ("utf-8-sig", "gb18030", "gbk", "latin1")
+_LOGIN_FAILURES: dict[tuple[str, str], deque[float]] = {}
+_LOGIN_FAILURES_LOCK = threading.Lock()
 
 
 def log_audit(
@@ -49,6 +54,7 @@ def log_audit(
     target_id: str | int | None = None,
     status_value: str = "success",
     detail: str | dict | None = None,
+    username_value: str | None = None,
 ) -> None:
     if isinstance(detail, dict):
         detail_text = json.dumps(detail, ensure_ascii=False)
@@ -57,7 +63,7 @@ def log_audit(
     db.add(
         AuditLog(
             user_id=user.id if user else None,
-            username=user.username if user else None,
+            username=user.username if user else username_value,
             action=action,
             target_type=target_type,
             target_id=str(target_id) if target_id is not None else None,
@@ -99,6 +105,51 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _login_rate_key(username: str, client_ip: str | None) -> tuple[str, str]:
+    return (username.strip().casefold(), client_ip or "unknown")
+
+
+def _active_login_failures(key: tuple[str, str], now: float) -> deque[float]:
+    settings = get_settings()
+    cutoff = now - settings.ADMIN_LOGIN_WINDOW_SECONDS
+    failures = _LOGIN_FAILURES.setdefault(key, deque())
+    while failures and failures[0] <= cutoff:
+        failures.popleft()
+    return failures
+
+
+def _check_login_rate_limit(username: str, client_ip: str | None) -> None:
+    settings = get_settings()
+    now = time.monotonic()
+    key = _login_rate_key(username, client_ip)
+    with _LOGIN_FAILURES_LOCK:
+        failures = _active_login_failures(key, now)
+        if len(failures) < settings.ADMIN_LOGIN_MAX_ATTEMPTS:
+            return
+        retry_after = max(
+            1,
+            int(settings.ADMIN_LOGIN_WINDOW_SECONDS - (now - failures[0])) + 1,
+        )
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Too many failed login attempts. Try again later.",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def _record_login_failure(username: str, client_ip: str | None) -> None:
+    now = time.monotonic()
+    key = _login_rate_key(username, client_ip)
+    with _LOGIN_FAILURES_LOCK:
+        _active_login_failures(key, now).append(now)
+
+
+def _clear_login_failures(username: str, client_ip: str | None) -> None:
+    key = _login_rate_key(username, client_ip)
+    with _LOGIN_FAILURES_LOCK:
+        _LOGIN_FAILURES.pop(key, None)
+
+
 def ensure_default_admin(db: Session) -> None:
     settings = get_settings()
     existing = db.query(AdminUser).filter(AdminUser.username == settings.ADMIN_USERNAME).first()
@@ -114,20 +165,45 @@ def ensure_default_admin(db: Session) -> None:
     db.commit()
 
 
-def login(db: Session, username: str, password: str) -> tuple[str, AdminUser, datetime]:
+def login(
+    db: Session,
+    username: str,
+    password: str,
+    client_ip: str | None = None,
+) -> tuple[str, AdminUser, datetime]:
+    username = username.strip()
+    _check_login_rate_limit(username, client_ip)
     ensure_default_admin(db)
     user = db.query(AdminUser).filter(AdminUser.username == username).first()
     if user is None or not _verify_password(password, user.password_hash):
+        _record_login_failure(username, client_ip)
+        log_audit(
+            db,
+            None,
+            "admin.login",
+            "admin_user",
+            status_value="failed",
+            detail={"reason": "invalid_credentials", "client_ip": client_ip},
+            username_value=username or None,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password.",
         )
 
+    _clear_login_failures(username, client_ip)
     token = secrets.token_urlsafe(32)
     expires_at = datetime.utcnow() + timedelta(hours=get_settings().ADMIN_TOKEN_TTL_HOURS)
     db.add(AdminSession(token_hash=_hash_token(token), user_id=user.id, expires_at=expires_at))
     db.commit()
-    log_audit(db, user, "admin.login", "admin_user", user.id)
+    log_audit(
+        db,
+        user,
+        "admin.login",
+        "admin_user",
+        user.id,
+        detail={"client_ip": client_ip},
+    )
     return token, user, expires_at
 
 
