@@ -20,6 +20,12 @@ def sha256(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def report_paths(directory):
+    # macOS tar can add AppleDouble resource-fork sidecars on Linux. These are
+    # filesystem metadata, NOT additional samples or UTF-8 Kraken reports.
+    return sorted(path for path in directory.glob('*.report') if not path.name.startswith('._'))
+
+
 def read_metadata(path):
     from openpyxl import load_workbook
 
@@ -146,7 +152,7 @@ def compare_matrix(path, raw, taxa):
 def audit(root):
     root = Path(root).resolve()
     paths = [root / 'metadata.xlsx', root / 'kraken_raw/combined.tsv', root / 'tsv_long/combined.tsv',
-             root / 'tsv_long/all_levels_abundance_matrix.csv', *sorted((root / 'kraken_raw').glob('*.report'))]
+             root / 'tsv_long/all_levels_abundance_matrix.csv', *report_paths(root / 'kraken_raw')]
     hashes = {str(path.relative_to(root)): sha256(path) for path in paths}
     sheets = read_metadata(root / 'metadata.xlsx')
     meta = sheets['Sheet2']

@@ -2,7 +2,13 @@ import csv
 
 import pytest
 
-from scripts.audit_authoritative_data import read_report, compare_combined, compare_matrix
+from scripts.audit_authoritative_data import read_report, compare_combined, compare_matrix, report_paths
+
+
+def test_appledouble_sidecars_are_not_samples(tmp_path):
+    (tmp_path / 'S1.report').write_text('real file')
+    (tmp_path / '._S1.report').write_bytes(b'\x00\xdc\x01')
+    assert [path.name for path in report_paths(tmp_path)] == ['S1.report']
 
 
 def report(tmp_path, content=None):
