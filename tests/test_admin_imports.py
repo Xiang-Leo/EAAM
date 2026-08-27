@@ -148,3 +148,21 @@ def test_background_import_uses_same_atomic_boundary(import_env, monkeypatch):
     service.run_import_background(job.id, record.id, user.id)
     db.expire_all()
     assert_failed(db, db.get(DataImportJob, job.id), before)
+
+
+@pytest.mark.parametrize("latitude,longitude", [(110, 30), (30, 181), ("nan", 30), (30, "inf")])
+def test_invalid_coordinates_cannot_be_imported(import_env, latitude, longitude):
+    db, user, upload, _ = import_env
+    record = upload("samples", f"sample_id,province,region,dynasty,latitude,longitude\nS2,P,R,D,{latitude},{longitude}\n")
+    before = business_snapshot(db)
+    assert_failed(db, service.run_import(db, record, user), before)
+
+
+def test_admin_edit_schema_rejects_invalid_coordinates():
+    from app.api.routers.admin import SampleUpdate
+    from pydantic import ValidationError
+
+    for values in ({"latitude": 91}, {"longitude": -181}, {"latitude": float("nan")}, {"longitude": float("inf")}):
+        with pytest.raises(ValidationError):
+            SampleUpdate(**values)
+    assert SampleUpdate(latitude=None, longitude=180).latitude is None

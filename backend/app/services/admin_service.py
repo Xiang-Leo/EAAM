@@ -9,6 +9,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
+import os
 import re
 import secrets
 import shutil
@@ -25,6 +27,7 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.sqlite_backup import backup as verified_sqlite_backup
 from app.models import (
     AdminSession,
     AdminUpload,
@@ -617,9 +620,10 @@ def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tup
             if not value:
                 return None
             parsed = _parse_number(value)
-            if parsed is not None:
+            limit = 90 if col == "latitude" else 180
+            if parsed is not None and math.isfinite(parsed) and -limit <= parsed <= limit:
                 return parsed
-            errors.append(f"Invalid number for sample {sid}, column {col}: {value!r}")
+            errors.append(f"Invalid coordinate for sample {sid}, column {col}: {value!r}; expected [-{limit}, {limit}].")
             return None
 
         sample.province = text("province")
@@ -964,7 +968,7 @@ def _sqlite_database_path() -> Path:
 
 def _backup_dir() -> Path:
     path = Path(get_settings().ADMIN_UPLOAD_DIR).resolve() / "backups"
-    path.mkdir(parents=True, exist_ok=True)
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 
 
@@ -975,9 +979,16 @@ def create_database_backup(db: Session, user: AdminUser, label: str | None = Non
 
     stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
     safe_label = re.sub(r"[^A-Za-z0-9_.-]+", "_", (label or "manual")).strip("._") or "manual"
-    filename = f"eaam_{safe_label}_{stamp}.db"
+    filename = f"eaam_{safe_label[:80]}_{stamp}_{uuid.uuid4().hex[:12]}.db"
     destination = _backup_dir() / filename
-    shutil.copy2(source, destination)
+    verification = verified_sqlite_backup(source, destination)
+    manifest = {**verification, "filename": filename, "created_at": datetime.utcnow().isoformat() + "Z",
+                "app_version": get_settings().APP_VERSION, "method": "sqlite-online-backup"}
+    manifest_path = destination.with_suffix(".db.manifest.json")
+    with os.fdopen(os.open(manifest_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+        json.dump(manifest, handle, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
 
     backup = BackupJob(
         status="success",
@@ -985,53 +996,25 @@ def create_database_backup(db: Session, user: AdminUser, label: str | None = Non
         filename=filename,
         path=str(destination),
         size_bytes=destination.stat().st_size,
-        message=f"Backup created from {source}.",
+        message=f"Verified online backup. SHA-256: {verification['file_sha256']}. Manifest: {manifest_path.name}",
         created_by=user.id,
     )
     db.add(backup)
+    db.flush()
+    log_audit(db, user, "backup.create", "backup", backup.id,
+              detail={"filename": filename, "sha256": verification["file_sha256"]}, commit=False)
     db.commit()
     db.refresh(backup)
-    log_audit(db, user, "backup.create", "backup", backup.id, detail={"filename": filename})
     return backup
 
 
 def restore_database_backup(db: Session, backup_id: int, user: AdminUser) -> BackupJob:
-    backup = db.query(BackupJob).filter(BackupJob.id == backup_id, BackupJob.action == "backup").first()
-    if backup is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup not found.")
-
-    source = Path(backup.path)
-    if not source.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup file is missing.")
-
-    destination = _sqlite_database_path()
-    pre_restore_name = f"eaam_pre_restore_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.db"
-    pre_restore_path = _backup_dir() / pre_restore_name
-
-    # Ensure all pending ORM changes are flushed before replacing the SQLite file.
-    db.commit()
-
-    from app.database import engine
-
-    engine.dispose()
-    if destination.exists():
-        shutil.copy2(destination, pre_restore_path)
-    shutil.copy2(source, destination)
-
-    restore_record = BackupJob(
-        status="success",
-        action="restore",
-        filename=source.name,
-        path=str(source),
-        size_bytes=source.stat().st_size,
-        message=f"Restored backup {backup.id}. Pre-restore copy: {pre_restore_path.name}",
-        created_by=user.id,
+    # Disposing an engine does not stop other requests/workers or close checked-out
+    # connections. Never overwrite the active SQLite file from an HTTP request.
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Online restore is disabled. Restore a verified backup in a maintenance window with all writers stopped.",
     )
-    db.add(restore_record)
-    db.commit()
-    db.refresh(restore_record)
-    log_audit(db, user, "backup.restore", "backup", backup.id, detail={"restore_record": restore_record.id})
-    return restore_record
 
 
 def delete_imported_data(db: Session, job_id: int) -> tuple[DataImportJob, int]:

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Database, Download, Eye, FileUp, LogIn, Play, RefreshCw, RotateCcw, Save, Shield, Trash2, UserPlus } from 'lucide-react';
+import { Database, Download, Eye, FileUp, LogIn, Play, RefreshCw, Save, Shield, Trash2, UserPlus } from 'lucide-react';
 
 type UploadItem = {
   id: number;
@@ -377,24 +377,6 @@ export default function AdminPage() {
     }
   }
 
-  async function restoreBackup(backup: BackupItem) {
-    const ok = window.confirm(`Restore database from ${backup.filename}? Current database will be replaced after a pre-restore copy is created.`);
-    if (!ok) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      const restored = await apiFetch<BackupItem>(`/api/admin/backups/${backup.id}/restore`, {
-        method: 'POST',
-      });
-      setMessage(restored.message || 'Database restored.');
-      await refresh();
-    } catch (error: any) {
-      setMessage(error.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function downloadBackup(backupId: number) {
     setMessage('');
     try {
@@ -560,6 +542,10 @@ export default function AdminPage() {
 
       <section className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm">
         <h2 className="text-lg font-semibold mb-4">Database Backups</h2>
+        <p className="mb-4 text-sm text-amber-800">
+          Backups use verified SQLite snapshots. Online restore is disabled for safety.
+          Restore only in a maintenance window after stopping all writers and validating a separate recovery copy.
+        </p>
         <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end mb-5">
           <label className="block">
             <span className="text-sm text-gray-600">Backup label</span>
@@ -607,16 +593,6 @@ export default function AdminPage() {
                         <Download className="h-3.5 w-3.5" />
                         Download
                       </button>
-                      {backup.action === 'backup' && (
-                        <button
-                          onClick={() => restoreBackup(backup)}
-                          disabled={busy}
-                          className="inline-flex items-center gap-1 rounded-md border border-amber-300 px-2 py-1 text-xs text-amber-700 disabled:opacity-50"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Restore
-                        </button>
-                      )}
                     </div>
                   </td>
                 </tr>

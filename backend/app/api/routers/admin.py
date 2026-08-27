@@ -117,8 +117,8 @@ class SampleUpdate(BaseModel):
     sex: Optional[str] = None
     subsistence_pattern: Optional[str] = None
     site_name: Optional[str] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
     source: Optional[str] = None
 
 
