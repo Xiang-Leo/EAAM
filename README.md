@@ -15,7 +15,7 @@ EAAM (East Asian Ancient Microbiome) 研究数据库是一个专为展示和分�
 ---
 
 ## 3. 数据输入格式
-真实研究数据现以用户指定的 `metadata.xlsx`、`kraken_raw/`、`tsv_long/` 为准，盘点及导入门禁见 [真实数据说明](docs/AUTHORITATIVE_DATA.md)。目前仅完成核验，尚未替换生产数据。不要把下面的模拟文件/旧转换流程直接用于本批正式数据。
+真实研究数据以用户指定的 `metadata.xlsx`、`kraken_raw/`、`tsv_long/` 为准，已核验并上线：**118 样品、17,782 taxa、419,912 条分类丰度**。原件不进入 Git，样品处理可追溯；规则、统计摘要与发布记录见 [真实数据说明](docs/AUTHORITATIVE_DATA.md)。不要把下面的模拟文件/旧转换流程直接用于本批正式数据。
 
 仓库用于开发演示的旧输入文件存放在 `data/raw/`：
 1. **`samples.csv`**: 样品的 Meta 数据（元数据）。
