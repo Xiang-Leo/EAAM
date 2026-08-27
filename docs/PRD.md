@@ -5,7 +5,7 @@
 > 盘点日期：2026-08-08
 > 适用范围：EAAM（East Asian Ancient Microbiome）研究数据库
 > 配套路线图：[ROADMAP.md](./ROADMAP.md)
-> 更新提示（2026-08-27）：本文保留初始需求与历史盘点；最新完成项、数据数量和阻断风险见 [PROJECT_STATUS.md](./PROJECT_STATUS.md)。Phase 0 初始改动已合并；新发现的生产持久化风险已修复并验收，导入事务与元数据质量仍待处理。
+> 更新提示（2026-08-27）：本文保留初始需求与历史盘点；最新状态见 [PROJECT_STATUS.md](./PROJECT_STATUS.md)。持久化与导入事务已修复、后台备份已加固，新修复在 PR #2；元数据完成只读审核，科研修正与正式数据来源待确认。
 
 ## 1. 文档目的
 

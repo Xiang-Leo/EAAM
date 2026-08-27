@@ -164,9 +164,11 @@ ADMIN_PASSWORD=请替换为唯一且至少12字符的强密码
 
 上传文件和导入报告保存在 `${EAAM_STATE_DIR}/uploads`，容器内仍为 `/app/uploads`。
 数据库目录挂载保证主库及 WAL/SHM 一起持久化，不再依赖仓库内单个文件的 inode。
-后台备份目录为 `${EAAM_STATE_DIR}/uploads/backups`。**后台备份/恢复接口仍使用文件复制，
-尚未完成并发/WAL 安全改造；生产暂不使用该入口。** 请使用手册中的
-`scripts/backup_sqlite.py` 在线备份并在隔离环境验证恢复，备份应放在独立目录。
+后台备份目录为 `${EAAM_STATE_DIR}/uploads/backups`；后台与 CLI 共用 SQLite online backup，
+校验全部表内容、完整性和外键。后台同时生成私有 `.db.manifest.json`，记录哈希、行数与版本信息。
+**在线恢复接口已禁用（409），页面不提供覆盖恢复按钮。** 恢复必须在维护窗口停写后，
+先验证隔离副本，再切换独立状态目录。手册中的 `scripts/backup_sqlite.py` 可用于独立目录备份；
+还需建立异机备份，后台本机快照不能覆盖整机故障。
 若切换到 PostgreSQL，应改用 `pg_dump` / `pg_restore` 工作流。
 
 ### 测试与发布检查
