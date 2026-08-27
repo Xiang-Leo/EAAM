@@ -63,9 +63,9 @@ Kraken2 产出的宽表。对于每一个样品会有两列，以 `_all` 和 `_l
 
 3. **`import_to_db.py` (入库脚本)**
    ```bash
-   python scripts/import_to_db.py --reset
+   python scripts/import_to_db.py
    ```
-   **功能**：将验证通过的长表数据与样品 Meta 数据导入后端的 SQLite 数据库（使用 `--reset` 参数可以抹除原有数据从头导入），并在终端显示导入量统计。
+   **功能**：将验证通过的长表数据与样品 Meta 数据导入本地开发 SQLite 数据库，并在终端显示导入量统计。仓库文件是模拟数据，不要导入生产。`--reset` 会清除原数据，仅可在可丢弃的开发库中明确使用。
 
 ---
 
@@ -96,12 +96,17 @@ npm run dev
 网站将运行在 `http://localhost:3000`。
 
 ## 9. Docker 启动方式
-为方便服务器部署，本仓库提供了一键容器化配置方案：
+生产运行数据必须保存在 Git 工作区之外；升级前先做一致性备份。首次部署流程如下：
 ```bash
 # 根目录下执行。先复制配置并设置唯一的强管理员密码。
 cp .env.example .env
 # 可用 openssl rand -base64 32 生成密码，再填入 .env 的 ADMIN_PASSWORD。
-docker compose up --build
+# 同时设置 EAAM_STATE_DIR，例如 /home/xiangxiang/eaam-state。
+# 预先准备其 database/、uploads/ 目录，并将已验证的正式数据库恢复为
+# database/ancient_calculus.db；不要把模拟库当作生产数据。
+python scripts/check_persistence.py --state-dir /home/xiangxiang/eaam-state
+docker compose config --quiet
+docker compose up -d --build --wait
 ```
 若 `ADMIN_PASSWORD` 为空、仍为 `change-me` 或少于 12 个字符，production 配置会拒绝启动。
 
@@ -115,9 +120,13 @@ docker compose up --build
 `FRONTEND_BIND_ADDRESS=0.0.0.0`，并同时配置防火墙。不要把内部后端地址写入
 `NEXT_PUBLIC_API_BASE_URL`，默认保持该值为空。
 
-Docker 后端通过 bind mount 读取宿主机的 `backend/ancient_calculus.db`。数据库及
-SQLite 的 `-wal`/`-shm` 运行文件不再由 Git 分发。首次部署前请运行
-`python scripts/import_to_db.py --reset` 生成本地数据库，或放置经过验证的数据库文件。
+Docker 后端将 `${EAAM_STATE_DIR}/database` 整个目录挂载到 `/app/state`，数据库为
+`/app/state/ancient_calculus.db`，WAL/SHM 与主库保存在同一持久目录；上传目录也迁出 Git。
+Compose 不自动创建缺失的挂载目录，production 在数据库缺失、为空、损坏、无核心表或
+已取消链接时拒绝启动。`/health/ready` 检查持久文件与数据库查询，前端等待后端健康后启动。
+发布前必须运行上述宿主机预检，它还会拒绝将状态目录放在任何 Git 工作区内。
+新的空环境需要经过审核的数据库初始化/迁移，不能通过启动应用静默生成空生产库。
+迁移、备份、恢复与验收步骤见 [持久化修复与运维手册](docs/PERSISTENCE_RECOVERY.md)。
 
 ### 管理员后台（第一期）
 
@@ -153,9 +162,12 @@ ADMIN_PASSWORD=请替换为唯一且至少12字符的强密码
 - 从备份恢复数据库
 - 删除某次 KO / pathway 功能丰度导入的数据
 
-上传文件和导入报告会保存到宿主机 `./uploads`，并通过 Docker 挂载到后端容器 `/app/uploads`。
-SQLite 数据库文件通过 `./backend/ancient_calculus.db:/app/ancient_calculus.db` 挂载，后台导入、删除、恢复后的数据会保留在宿主机文件中。
-数据库备份会保存到 `./uploads/backups`。当前备份 / 恢复功能面向 SQLite 部署；若切换到 PostgreSQL，应改用 `pg_dump` / `pg_restore` 工作流。
+上传文件和导入报告保存在 `${EAAM_STATE_DIR}/uploads`，容器内仍为 `/app/uploads`。
+数据库目录挂载保证主库及 WAL/SHM 一起持久化，不再依赖仓库内单个文件的 inode。
+后台备份目录为 `${EAAM_STATE_DIR}/uploads/backups`。**后台备份/恢复接口仍使用文件复制，
+尚未完成并发/WAL 安全改造；生产暂不使用该入口。** 请使用手册中的
+`scripts/backup_sqlite.py` 在线备份并在隔离环境验证恢复，备份应放在独立目录。
+若切换到 PostgreSQL，应改用 `pg_dump` / `pg_restore` 工作流。
 
 ### 测试与发布检查
 

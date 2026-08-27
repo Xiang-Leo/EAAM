@@ -86,6 +86,18 @@ def test_health_check():
     assert response.json() == {"status": "ok"}
 
 
+def test_readiness_check(monkeypatch):
+    assert client.get("/health/ready").json() == {"status": "ready"}
+
+    def unavailable(*args, **kwargs):
+        raise ValueError("private database path must not be exposed")
+
+    monkeypatch.setattr("app.main.validate_production_database", unavailable)
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database is not ready"}
+
+
 def test_get_summary():
     """验证 GET /api/summary 在有数据和空数据下均不报错"""
     response = client.get("/api/summary")

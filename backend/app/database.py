@@ -10,6 +10,7 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
 from typing import Generator
 
 from .config import get_settings
+from .persistence import validate_production_database
 
 
 # ---------------------------------------------------------------------------
@@ -26,6 +27,8 @@ class Base(DeclarativeBase):
 def _make_engine():
     settings = get_settings()
     url = settings.DATABASE_URL
+    # Must run before create_all or an engine connection can silently create a DB.
+    validate_production_database(url, settings.APP_ENV)
 
     connect_args: dict = {}
 

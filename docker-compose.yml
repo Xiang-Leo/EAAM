@@ -5,15 +5,30 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ./data:/app/data
-      - ./uploads:/app/uploads
-      - ./backend/ancient_calculus.db:/app/ancient_calculus.db
+      - type: bind
+        source: ${EAAM_STATE_DIR:?Set an absolute EAAM_STATE_DIR outside the Git checkout}/uploads
+        target: /app/uploads
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EAAM_STATE_DIR:?Set an absolute EAAM_STATE_DIR outside the Git checkout}/database
+        target: /app/state
+        bind:
+          create_host_path: false
     environment:
-      DATABASE_URL: sqlite:////app/ancient_calculus.db
+      DATABASE_URL: sqlite:////app/state/ancient_calculus.db
       APP_ENV: production
       CORS_ORIGINS: '${CORS_ORIGINS:-[]}'
       ADMIN_USERNAME: '${ADMIN_USERNAME:-admin}'
       ADMIN_PASSWORD: '${ADMIN_PASSWORD:?Set a unique ADMIN_PASSWORD in .env}'
       ADMIN_UPLOAD_DIR: /app/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
 
   frontend:
     build:
@@ -27,4 +42,6 @@ services:
     ports:
       - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-9039}:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

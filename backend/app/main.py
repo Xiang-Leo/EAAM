@@ -14,11 +14,14 @@ EAAM FastAPI 应用入口。
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.database import create_all_tables
+from app.database import create_all_tables, get_db
+from app.persistence import validate_production_database
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 from app.api.routers import samples, taxa, summary, ai, admin
 
 # ---------------------------------------------------------------------------
@@ -106,3 +109,15 @@ def root():
         "redoc":   "/redoc",
         "health":  "/health",
     }
+
+
+@app.get("/health/ready", tags=["Health"])
+def readiness(db: Session = Depends(get_db)):
+    """Check persisted file identity as well as database reachability."""
+    try:
+        validate_production_database(settings.DATABASE_URL, settings.APP_ENV, full_check=False)
+        db.execute(text("SELECT 1 FROM samples LIMIT 1"))
+    except Exception:
+        # Do not disclose connection strings, paths, or database errors to clients.
+        raise HTTPException(status_code=503, detail="Database is not ready") from None
+    return {"status": "ready"}
