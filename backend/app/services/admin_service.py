@@ -55,6 +55,7 @@ def log_audit(
     status_value: str = "success",
     detail: str | dict | None = None,
     username_value: str | None = None,
+    commit: bool = True,
 ) -> None:
     if isinstance(detail, dict):
         detail_text = json.dumps(detail, ensure_ascii=False)
@@ -71,7 +72,8 @@ def log_audit(
             detail=detail_text,
         )
     )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def _hash_password(password: str, salt: str | None = None) -> str:
@@ -574,6 +576,7 @@ def _parse_number(value: str) -> float | None:
 
 
 def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tuple[int, list[str]]:
+    # Transaction ownership belongs to _execute_import_job, including validation failures.
     sep = "\t" if path.suffix.lower() == ".tsv" else ","
     df = _read_table(path, sep)
     df = _rename_with_aliases(df, mapping, SAMPLE_COLUMN_ALIASES)
@@ -634,7 +637,6 @@ def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tup
 
     if errors:
         return 0, errors
-    db.commit()
     return inserted_or_updated, []
 
 
@@ -726,12 +728,10 @@ def _import_gene_family(db: Session, upload: AdminUpload, mapping: dict | None =
                 batch.clear()
 
     if errors:
-        db.rollback()
         return 0, errors
     if batch:
         db.bulk_insert_mappings(FunctionalAbundance, batch)
         inserted += len(batch)
-    db.commit()
     return inserted, []
 
 
@@ -822,12 +822,10 @@ def _import_pathway(db: Session, upload: AdminUpload, mapping: dict | None = Non
                 batch.clear()
 
     if errors:
-        db.rollback()
         return 0, errors
     if batch:
         db.bulk_insert_mappings(FunctionalAbundance, batch)
         inserted += len(batch)
-    db.commit()
     return inserted, []
 
 
@@ -881,6 +879,8 @@ def _execute_import_job(
             success_message = ""
 
         if errors:
+            # Roll back every business write before recording a failed task.
+            db.rollback()
             _write_report(error_path, errors)
             job.status = "failed"
             job.message = f"Import failed with {len(errors)} validation error(s)."
@@ -889,22 +889,37 @@ def _execute_import_job(
         else:
             job.status = "success"
             job.message = success_message
+            job.error_report_path = None
             log_lines.extend(["Status: success", success_message])
+
+        job.completed_at = datetime.utcnow()
+        job.log_path = str(log_path)
+        _write_report(log_path, log_lines)
+        db.add(job)
+        # Data, successful task state and audit are committed together, exactly once.
+        log_audit(db, user, "import.run", "import_job", job.id, status_value=job.status,
+                  detail={"upload_id": upload.id, "message": job.message}, commit=False)
+        db.commit()
     except Exception as exc:
         db.rollback()
-        _write_report(error_path, [f"Unexpected import error: {exc}"])
         job.status = "failed"
         job.message = f"Unexpected import error: {exc}"
-        job.error_report_path = str(error_path)
-        log_lines.extend(["Status: failed", job.message])
-
-    job.completed_at = datetime.utcnow()
-    job.log_path = str(log_path)
-    _write_report(log_path, log_lines)
-    db.add(job)
-    db.commit()
+        job.completed_at = datetime.utcnow()
+        job.error_report_path = None
+        job.log_path = None
+        # A full/unwritable report disk must not prevent a durable failed task record.
+        try:
+            _write_report(error_path, [job.message])
+            job.error_report_path = str(error_path)
+            _write_report(log_path, log_lines[:4] + ["Status: failed", job.message])
+            job.log_path = str(log_path)
+        except OSError:
+            job.message += " Report files could not be written."
+        db.add(job)
+        log_audit(db, user, "import.run", "import_job", job.id, status_value="failed",
+                  detail={"upload_id": upload.id, "message": job.message}, commit=False)
+        db.commit()
     db.refresh(job)
-    log_audit(db, user, "import.run", "import_job", job.id, status_value=job.status, detail={"upload_id": upload.id, "message": job.message})
     return job
 
 
