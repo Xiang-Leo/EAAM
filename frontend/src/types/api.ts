@@ -19,6 +19,26 @@ export interface Sample {
   latitude: number | null;
   longitude: number | null;
   source: string | null;
+  evidence: SampleEvidence | null;
+}
+
+export interface SampleEvidence {
+  dataset_id: string;
+  estimated_year_raw: string;
+  date_status: string;
+  total_fragments: number;
+  classified_fragments: number;
+  flags: string[];
+  sheet2: Record<string, string | number | null>;
+  sheet1: Record<string, string | number | null>[];
+}
+
+export interface SampleFacets {
+  dynasty: string[];
+  province: string[];
+  region: string[];
+  sex: string[];
+  subsistence_pattern: string[];
 }
 
 /** GET /api/samples 响应体 */
@@ -58,6 +78,7 @@ export interface TopTaxonResult {
   mean_abundance: number;
   median_abundance: number;
   sample_count: number;
+  detected_sample_count: number;
   total_reads: number;
 }
 
@@ -145,6 +166,20 @@ export interface SampleLocation {
 }
 
 export interface SummaryResponse {
+  dataset: {
+    id: string;
+    name: string;
+    created_at: string;
+    metadata_sha256: string;
+    policies: Record<string, unknown>;
+    summary: {
+      sample_count: number;
+      total_fragments: number;
+      classified_fragments: number;
+      site_count: number;
+      quality: { date_conflicts: number; duplicate_references: number; coordinates_swapped: number };
+    };
+  } | null;
   sample_count: number;
   taxon_count: number;
   abundance_count: number;

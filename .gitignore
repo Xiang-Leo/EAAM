@@ -19,6 +19,11 @@ ancient_calculus.db
 *.db-wal
 *.db-shm
 
+# Authoritative research inputs stay in private source storage, not public Git.
+data/metadata.xlsx
+data/kraken_raw/
+data/tsv_long/
+
 # Environment variables (contains server IP and secrets)
 .env
 

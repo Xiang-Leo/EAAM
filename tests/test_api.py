@@ -129,6 +129,15 @@ def test_get_samples():
     assert data_tang["items"][0]["sample_id"] == "Test_1"
 
 
+def test_dynamic_facets_and_unicode_export():
+    response = client.get('/api/samples/facets')
+    assert response.status_code == 200
+    assert response.json()['dynasty'] == ['Han', 'Tang']
+    response = client.get('/api/taxa/export', params={'dynasty': 'the Ming Dynasty †', 'region': '华东地区'})
+    assert response.status_code == 200
+    assert "filename*=UTF-8''" in response.headers['content-disposition']
+
+
 def test_search_taxa():
     """验证 GET /api/taxa/search 可搜索 taxon"""
     # 搜索包含 "Strep" 的 taxon

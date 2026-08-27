@@ -25,6 +25,15 @@ from app.services.sample_service import VALID_RANKS, VALID_ABUNDANCE_TYPES
 router = APIRouter()
 
 
+@router.get('/facets', summary='Sample filter values from the current database')
+def sample_facets(db: Session = Depends(get_db)):
+    from app.models import Sample
+    fields = ('dynasty', 'province', 'region', 'sex', 'subsistence_pattern')
+    return {field: [row[0] for row in db.query(getattr(Sample, field)).filter(
+        getattr(Sample, field).isnot(None), getattr(Sample, field) != ''
+    ).distinct().order_by(getattr(Sample, field))] for field in fields}
+
+
 # ---------------------------------------------------------------------------
 # 1. GET /api/samples
 # ---------------------------------------------------------------------------

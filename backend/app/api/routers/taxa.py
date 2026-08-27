@@ -12,12 +12,14 @@ backend/app/api/routers/taxa.py
 from __future__ import annotations
 
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models import DatasetRelease
 from app.schemas.taxon import TaxonSearchResult
 from app.schemas.abundance import TopTaxonResult, TaxonDistributionResponse
 from app.services import taxa_service
@@ -166,10 +168,18 @@ def export_taxa_abundance(
     if region:
         parts.append(region)
     filename = "_".join(part.replace(" ", "-") for part in parts) + ".csv"
+    release = db.query(DatasetRelease).filter_by(is_active=True).order_by(DatasetRelease.created_at.desc()).first()
+    headers = {
+        'Content-Disposition': f"attachment; filename=\"eaam_{rank}_abundance.csv\"; filename*=UTF-8''{quote(filename, safe='')}",
+        'X-EAAM-Abundance-Field': abundance_type,
+    }
+    if release:
+        headers['X-EAAM-Dataset-Release'] = release.id
+        headers['X-EAAM-Denominator'] = 'root_plus_unclassified_fragments'
     return Response(
         content=csv_text.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=headers,
     )
 
 

@@ -61,6 +61,12 @@ def setup_database():
         relative_abundance_lvl=0.1,
     )
     db.add_all([st1, st2])
+    # S2 was measured, but neither species was detected (not a missing assay).
+    root = models.Taxon(taxid='root', name='root', lvl_type='R', rank='root')
+    db.add(root)
+    db.flush()
+    db.add(models.TaxonomyAbundance(sample_id=sample2.id, taxon_id=root.id,
+        reads_all=100, reads_lvl=100, relative_abundance_all=1, relative_abundance_lvl=1))
     db.commit()
     db.close()
     

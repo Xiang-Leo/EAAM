@@ -44,10 +44,24 @@ class SampleCreate(SampleBase):
 # Read schema（读取时使用，含数据库主键）
 # ---------------------------------------------------------------------------
 
+class SampleEvidenceRead(BaseModel):
+    dataset_id: str
+    estimated_year_raw: str
+    date_status: str
+    total_fragments: int
+    classified_fragments: int
+    flags: list[str]
+    sheet2: dict
+    sheet1: list[dict]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class SampleRead(SampleBase):
     """从数据库读取 Sample 时的响应 schema。"""
 
     id: int = Field(..., description="数据库自增主键")
+    evidence: Optional[SampleEvidenceRead] = None
 
     model_config = ConfigDict(from_attributes=True)
 

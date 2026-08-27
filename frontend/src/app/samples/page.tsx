@@ -4,12 +4,7 @@ import { useEffect, useState, useCallback, FormEvent } from 'react';
 import Link from 'next/link';
 import { getSamples } from '@/lib/api';
 import type { Sample, SampleFilterParams } from '@/types/api';
-
-const DYNASTIES    = ['', 'Tang', 'Han', 'Ming', 'Zhou', 'Shang'];
-const PROVINCES    = ['', 'Henan', 'Shaanxi', 'Shanxi', 'Sichuan', 'Gansu', 'Xinjiang'];
-const REGIONS      = ['', 'North', 'South', 'Central', 'East', 'Southwest', 'Northwest'];
-const SEXES        = ['', 'M', 'F', 'Unknown'];
-const SUBSISTENCES = ['', 'Agriculture', 'Pastoralism', 'Mixed', 'Foraging'];
+import { useSampleFacets } from '@/lib/useSampleFacets';
 
 function FilterSelect({
   label, value, options, onChange,
@@ -48,12 +43,13 @@ function SampleRow({ sample }: { sample: Sample }) {
       <td className="px-4 py-3 text-sm">{sample.region ?? '—'}</td>
       <td className="px-4 py-3 text-sm">{sample.sex ?? '—'}</td>
       <td className="px-4 py-3 text-sm">{sample.subsistence_pattern ?? '—'}</td>
-      <td className="px-4 py-3 text-sm text-right">{sample.estimated_year ?? '—'}</td>
+      <td className="px-4 py-3 text-sm text-right">{sample.evidence?.date_status === 'conflict_excluded' ? 'Date conflict' : sample.estimated_year ?? '—'}</td>
     </tr>
   );
 }
 
 export default function SamplesPage() {
+  const { options: { dynasty: DYNASTIES, province: PROVINCES, region: REGIONS, sex: SEXES, subsistence_pattern: SUBSISTENCES }, error: facetError } = useSampleFacets();
   const [filters, setFilters] = useState<SampleFilterParams>({ limit: 50, offset: 0 });
   const [dynasty, setDynasty] = useState('');
   const [province, setProvince] = useState('');
@@ -115,6 +111,7 @@ export default function SamplesPage() {
       </div>
 
       {/* Filters Form */}
+      {facetError && <p role="alert" className="text-sm text-red-700">Filter options could not load: {facetError}</p>}
       <form onSubmit={handleSearch} className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
         <div className="flex flex-wrap gap-4 items-end">
           <FilterSelect label="Dynasty" value={dynasty} options={DYNASTIES} onChange={setDynasty} />

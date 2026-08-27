@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { searchTaxa, getTaxonDistribution } from '@/lib/api';
 import type { TaxonSearchResult, TaxonDistributionResponse } from '@/types/api';
+import { useSampleFacets } from '@/lib/useSampleFacets';
+import AbundanceNote from '@/components/AbundanceNote';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
@@ -16,11 +18,6 @@ const GROUP_BY_OPTIONS = [
 ];
 
 const RANKS        = ['phylum', 'class', 'order', 'family', 'genus', 'species'];
-const DYNASTIES    = ['', 'Tang', 'Han', 'Ming', 'Zhou', 'Shang'];
-const PROVINCES    = ['', 'Henan', 'Shaanxi', 'Shanxi', 'Sichuan', 'Gansu', 'Xinjiang'];
-const REGIONS      = ['', 'North', 'South', 'Central', 'East', 'Southwest', 'Northwest'];
-const SEXES        = ['', 'M', 'F', 'Unknown'];
-const SUBSISTENCES = ['', 'Agriculture', 'Pastoralism', 'Mixed', 'Foraging'];
 
 function FilterSelect({
   label, value, options, onChange,
@@ -48,6 +45,7 @@ function FilterSelect({
 
 // Inner component to handle search params
 function DistributionPageContent() {
+  const { options: { dynasty: DYNASTIES, province: PROVINCES, region: REGIONS, sex: SEXES, subsistence_pattern: SUBSISTENCES }, error: facetError } = useSampleFacets();
   const searchParams = useSearchParams();
   const initTaxid = searchParams.get('taxid');
   const initRank = searchParams.get('rank') || 'genus';
@@ -176,6 +174,8 @@ function DistributionPageContent() {
 
   return (
     <div className="space-y-8">
+      <AbundanceNote />
+      {facetError && <p role="alert" className="text-sm text-red-700">Filter options could not load: {facetError}</p>}
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Taxon Distribution</h1>
         <p className="text-sm text-gray-500 mt-1">

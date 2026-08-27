@@ -50,7 +50,7 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
     .map((site) => {
       const longitude = Number(site.longitude);
       const latitude = Number(site.latitude);
-      if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
+      if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(latitude) > 85.051129 || Math.abs(longitude) > 180) return null;
       const pos = lonLatToWorld(longitude, latitude, MAP_ZOOM);
       return {
         ...site,
@@ -66,7 +66,7 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
     <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
       <div className="mb-4">
         <h2 className="text-base font-semibold text-gray-700">Sampling Map</h2>
-        <p className="text-xs text-gray-500 mt-1">CartoDB Positron basemap with sampling locations scaled by sample count.</p>
+        <p className="text-xs text-gray-500 mt-1">Metadata coordinates scaled by sample count. Coordinate precision is unverified; points are not guaranteed excavation locations.</p>
       </div>
       <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-gray-100" style={{ height: MAP_HEIGHT }}>
         {tiles.map((tile) => (
@@ -209,6 +209,15 @@ export default function DashboardPage() {
           </div>
 
           {/* Charts */}
+          {data.dataset && (
+            <section className="rounded-xl border border-teal-200 bg-teal-50 p-5 space-y-2 text-sm text-teal-950">
+              <h2 className="font-semibold">Verified source dataset · {data.dataset.id.slice(0, 12)}</h2>
+              <p>metadata.xlsx + {data.dataset.summary.sample_count} Kraken reports · {data.dataset.summary.site_count} site names · {data.dataset.summary.total_fragments.toLocaleString()} fragments.</p>
+              <p>Classified: {(100 * data.dataset.summary.classified_fragments / data.dataset.summary.total_fragments).toFixed(4)}%. All abundance values use classified + unclassified fragments as the denominator.</p>
+              <p>{data.dataset.summary.quality.coordinates_swapped} coordinate pairs corrected as confirmed; {data.dataset.summary.quality.date_conflicts} date conflicts excluded from normalized time statistics; {data.dataset.summary.quality.duplicate_references} duplicate reference ID flagged.</p>
+              <p className="text-xs">Taxonomic detections are descriptive, not proof of ancient origin or disease. No real functional (KO/pathway) data has been supplied.</p>
+            </section>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
               <ReactECharts 

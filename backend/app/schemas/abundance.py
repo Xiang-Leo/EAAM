@@ -75,7 +75,8 @@ class TopTaxonResult(BaseModel):
     rank:            str   = Field(..., description="层级名称")
     mean_abundance:  float = Field(..., description="组内样品的平均相对丰度")
     median_abundance:float = Field(..., description="组内样品的中位相对丰度")
-    sample_count:    int   = Field(..., description="包含该 taxon 的样品数量")
+    sample_count:    int   = Field(..., description="参与统计的已测量样品总数，包含未检出零值")
+    detected_sample_count: int = Field(..., description="所选丰度大于零的样品数")
     total_reads:     float = Field(..., description="组内所有样品的 reads_all 合计")
 
 
@@ -94,7 +95,7 @@ class TaxonDistributionResult(BaseModel):
     median_abundance: float = Field(..., description="该组样品的中位相对丰度")
     min_abundance:    float = Field(..., description="该组样品的最小相对丰度")
     max_abundance:    float = Field(..., description="该组样品的最大相对丰度")
-    sample_count:     int   = Field(..., description="该组拥有该 taxon 数据的样品数量")
+    sample_count:     int   = Field(..., description="该组参与统计的已测量样品数，包含未检出零值")
 
 
 # ---------------------------------------------------------------------------
@@ -115,4 +116,3 @@ class TaxonDistributionResponse(BaseModel):
         default_factory=list,
         description="各分组的丰度统计列表",
     )
-

@@ -15,7 +15,9 @@ EAAM (East Asian Ancient Microbiome) 研究数据库是一个专为展示和分�
 ---
 
 ## 3. 数据输入格式
-项目依赖于存放在 `data/raw/` 目录下的两个原始输入文件：
+真实研究数据现以用户指定的 `metadata.xlsx`、`kraken_raw/`、`tsv_long/` 为准，盘点及导入门禁见 [真实数据说明](docs/AUTHORITATIVE_DATA.md)。目前仅完成核验，尚未替换生产数据。不要把下面的模拟文件/旧转换流程直接用于本批正式数据。
+
+仓库用于开发演示的旧输入文件存放在 `data/raw/`：
 1. **`samples.csv`**: 样品的 Meta 数据（元数据）。
 2. **`kraken2_raw.tsv`**: 生物信息分析流水线产出的 Kraken2 宽表数据。
 

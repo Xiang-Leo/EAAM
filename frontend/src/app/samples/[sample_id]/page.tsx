@@ -5,6 +5,8 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { getSample, getSampleTaxa } from '@/lib/api';
 import type { Sample, SampleTaxonProfileResult } from '@/types/api';
+import { useParams } from 'next/navigation';
+import AbundanceNote from '@/components/AbundanceNote';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
@@ -20,8 +22,9 @@ function MetaRow({ label, value }: { label: string; value: string | number | nul
   );
 }
 
-export default function SampleDetailPage({ params }: { params: { sample_id: string } }) {
-  const sampleId = decodeURIComponent(params.sample_id);
+export default function SampleDetailPage() {
+  const params = useParams<{ sample_id: string }>();
+  const sampleId = params.sample_id;
 
   const [sample, setSample]   = useState<Sample | null>(null);
   const [taxa, setTaxa]       = useState<SampleTaxonProfileResult[]>([]);
@@ -31,10 +34,12 @@ export default function SampleDetailPage({ params }: { params: { sample_id: stri
   const [loadingSample, setLoadingSample] = useState(true);
   const [loadingTaxa, setLoadingTaxa]     = useState(false);
   const [error, setError]                 = useState<string | null>(null);
+  const [taxaError, setTaxaError] = useState<string | null>(null);
 
   // Load sample metadata
   useEffect(() => {
     setLoadingSample(true);
+    setError(null);
     getSample(sampleId)
       .then(setSample)
       .catch((e: Error) => setError(e.message))
@@ -47,9 +52,10 @@ export default function SampleDetailPage({ params }: { params: { sample_id: stri
     if (error && !sample) return;
     
     setLoadingTaxa(true);
+    setTaxaError(null);
     getSampleTaxa(sampleId, { rank: rank || undefined, top_n: topN })
       .then(setTaxa)
-      .catch((e: Error) => console.error("Failed to load taxa:", e))
+      .catch((e: Error) => { setTaxa([]); setTaxaError(e.message); })
       .finally(() => setLoadingTaxa(false));
   }, [sampleId, rank, topN, error, sample]);
 
@@ -126,7 +132,7 @@ export default function SampleDetailPage({ params }: { params: { sample_id: stri
         <h1 className="text-2xl font-bold text-gray-900 font-mono tracking-tight">{sample.sample_id}</h1>
         {sample.dynasty && (
           <span className="px-3 py-1 bg-indigo-100 text-indigo-800 text-xs font-semibold rounded-full border border-indigo-200 shadow-sm ml-2">
-            {sample.dynasty} Dynasty
+            {sample.dynasty}
           </span>
         )}
       </div>
@@ -142,6 +148,7 @@ export default function SampleDetailPage({ params }: { params: { sample_id: stri
             <MetaRow label="Dynasty"        value={sample.dynasty} />
             <MetaRow label="Period"         value={sample.period} />
             <MetaRow label="Estimated Year" value={sample.estimated_year} />
+            {sample.evidence && <MetaRow label="Original Date" value={sample.evidence.estimated_year_raw} />}
             <MetaRow label="Province"       value={sample.province} />
             <MetaRow label="Region"         value={sample.region} />
             <MetaRow label="Site"           value={sample.site_name} />
@@ -154,6 +161,31 @@ export default function SampleDetailPage({ params }: { params: { sample_id: stri
 
         {/* Chart and Table Area */}
         <div className="lg:col-span-2 space-y-6">
+          <AbundanceNote />
+          {sample.evidence && (
+            <section className="rounded-xl border border-teal-200 bg-teal-50 p-5 text-sm text-teal-950 space-y-3">
+              <h2 className="font-semibold">Source evidence & quality</h2>
+              <p>Fragments: {sample.evidence.total_fragments.toLocaleString()} · Classified: {(100 * sample.evidence.classified_fragments / sample.evidence.total_fragments).toFixed(3)}%</p>
+              <p>Coordinates were swapped as confirmed; location precision has not been verified. BP years use 1950 − BP for display, not radiocarbon calibration.</p>
+              {sample.evidence.date_status === 'conflict_excluded' && <p className="font-semibold text-amber-900">Date conflict: original BP value disagrees with the archaeological description. Excluded from normalized time statistics.</p>}
+              {sample.evidence.flags.includes('duplicate_sheet1_reference_sheet2_primary') && <p className="font-semibold text-amber-900">Duplicate Sheet1 ID with conflicting labels/sex. Sheet2 is primary; both original records are preserved below.</p>}
+              <details>
+                <summary className="cursor-pointer font-medium">Original metadata and provenance</summary>
+                <p className="mt-3 break-all text-xs">Dataset: {sample.evidence.dataset_id}</p>
+                {sample.evidence.sheet1.map((row, index) => (
+                  <div key={index} className="mt-3 rounded bg-white p-3">
+                    <p className="font-semibold">Sheet1 · row {String(row.excel_row)}</p>
+                    {Object.entries(row).filter(([key]) => key !== 'excel_row').map(([key, value]) => <MetaRow key={key} label={key} value={value} />)}
+                  </div>
+                ))}
+                <div className="mt-3 rounded bg-white p-3">
+                  <p className="font-semibold">Sheet2 · original values before normalization</p>
+                  {Object.entries(sample.evidence.sheet2).map(([key, value]) => <MetaRow key={key} label={key} value={value} />)}
+                </div>
+              </details>
+            </section>
+          )}
+          {taxaError && <p role="alert" className="text-sm text-red-700">Taxonomy could not load: {taxaError}</p>}
           
           {/* Controls */}
           <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
