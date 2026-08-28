@@ -50,6 +50,10 @@ def backup(source: Path, destination: Path) -> dict:
         if dst.execute("PRAGMA foreign_key_check").fetchall():
             raise ValueError("Backup foreign-key check failed.")
         result["schema_user_version"] = dst.execute("PRAGMA user_version").fetchone()[0]
+        result["schema_revisions"] = (
+            [row[0] for row in dst.execute("SELECT version_num FROM alembic_version ORDER BY version_num")]
+            if "alembic_version" in result["counts"] else []
+        )
         result["sqlite_version"] = sqlite3.sqlite_version
         dst.close()
         dst = None

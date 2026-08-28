@@ -107,6 +107,7 @@ cp .env.example .env
 # 预先准备其 database/、uploads/ 目录，并将已验证的正式数据库恢复为
 # database/ancient_calculus.db；不要把模拟库当作生产数据。
 python scripts/check_persistence.py --state-dir /home/xiangxiang/eaam-state
+python scripts/check_schema.py --database /home/xiangxiang/eaam-state/database/ancient_calculus.db
 docker compose config --quiet
 docker compose up -d --build --wait
 ```
@@ -125,10 +126,12 @@ docker compose up -d --build --wait
 Docker 后端将 `${EAAM_STATE_DIR}/database` 整个目录挂载到 `/app/state`，数据库为
 `/app/state/ancient_calculus.db`，WAL/SHM 与主库保存在同一持久目录；上传目录也迁出 Git。
 Compose 不自动创建缺失的挂载目录，production 在数据库缺失、为空、损坏、无核心表或
-已取消链接时拒绝启动。`/health/ready` 检查持久文件与数据库查询，前端等待后端健康后启动。
+已取消链接时拒绝启动。生产启动还要求已迁移至当前 Alembic 版本且结构匹配，不再自动改表。
+`/health/ready` 检查持久文件、迁移版本与数据库查询，前端等待后端健康后启动。
 发布前必须运行上述宿主机预检，它还会拒绝将状态目录放在任何 Git 工作区内。
 新的空环境需要经过审核的数据库初始化/迁移，不能通过启动应用静默生成空生产库。
-迁移、备份、恢复与验收步骤见 [持久化修复与运维手册](docs/PERSISTENCE_RECOVERY.md)。
+首次初始化或升级先通过 [正式迁移流程](docs/SCHEMA_MIGRATIONS.md) 生成新的已验证数据库，再在停写窗口切换；不要对在线库运行 stamp/ALTER。
+备份、恢复与验收步骤见 [持久化修复与运维手册](docs/PERSISTENCE_RECOVERY.md)。
 
 ### 管理员后台（第一期）
 

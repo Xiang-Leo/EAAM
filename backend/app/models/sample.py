@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import String, Integer, Float, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..database import Base
+from ..base import Base
 
 if TYPE_CHECKING:
     from .taxonomy_abundance import TaxonomyAbundance

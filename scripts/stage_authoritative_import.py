@@ -25,11 +25,12 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from sqlalchemy import create_engine, delete, event, insert, select, update
 from sqlalchemy.orm import Session
 
-from app.database import Base
 from app.models import (AuditLog, DatasetRelease, FunctionalAbundance, FunctionalFeature,
                         Sample, SampleEvidence, Taxon, TaxonomyAbundance)
 from app.sqlite_backup import backup
 from audit_authoritative_data import audit, read_metadata, read_report, sha256
+from stage_schema_migration import upgrade_copy
+from app.schema_version import require_current_schema
 
 APPROVED_METADATA = '108ece38ceb739dca6586d467644d08e47dc06fbf16856847f48a6f657a0dd04'
 DATE_CONFLICTS = {'HN_WestZhou_2', 'HN_WestZhou_3'}
@@ -239,7 +240,11 @@ def stage(source_dir, base_db, output_db):
             connection.execute('PRAGMA foreign_keys=ON')
 
         try:
-            Base.metadata.create_all(engine)
+            with engine.connect() as connection:
+                connection.exec_driver_sql('BEGIN IMMEDIATE')
+                upgrade_copy(connection)
+                require_current_schema(connection)
+                connection.commit()
             with Session(engine) as db, db.begin():
                 release_id = replace_research(db, root, report)
         finally:

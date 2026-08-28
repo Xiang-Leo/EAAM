@@ -12,6 +12,7 @@ from app.database import Base
 from app.models import AdminUser, AuditLog, Sample, SampleEvidence, Taxon, TaxonomyAbundance, DatasetRelease
 from app.services.taxa_service import get_top_taxa, get_taxon_distribution, export_abundance_table
 from scripts import stage_authoritative_import as importer
+from scripts.check_schema import check as check_schema
 
 
 def metadata(sid='S1'):
@@ -86,6 +87,7 @@ def test_staged_replace_preserves_base_and_admin_then_is_repeatable(staging):
     assert result['counts']['taxonomy_abundance'] == 3
     assert result['counts']['admin_users'] == 1
     assert result['counts']['audit_logs'] == 2
+    assert check_schema(output)['status'] == 'ready'
     engine = create_engine(f'sqlite:///{output}')
     with Session(engine) as db:
         assert db.scalar(select(Sample.sample_id)) == 'S1'

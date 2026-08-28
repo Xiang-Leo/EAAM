@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """
     FastAPI lifespan context manager（替代已废弃的 on_event）。
-    - 启动时：确保数据库表已创建（不导入数据）。
+    - 启动时：生产只验证已迁移版本；开发可创建表（不导入数据）。
     - 关闭时：可在此释放资源（如连接池）。
     """
     settings = get_settings()
@@ -116,6 +116,9 @@ def readiness(db: Session = Depends(get_db)):
     """Check persisted file identity as well as database reachability."""
     try:
         validate_production_database(settings.DATABASE_URL, settings.APP_ENV, full_check=False)
+        if settings.APP_ENV == "production":
+            from app.schema_version import require_current_revision
+            require_current_revision(db.connection())
         db.execute(text("SELECT 1 FROM samples LIMIT 1"))
     except Exception:
         # Do not disclose connection strings, paths, or database errors to clients.
