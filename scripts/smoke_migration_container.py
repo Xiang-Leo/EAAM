@@ -67,7 +67,8 @@ def smoke(image):
                     with urllib.request.urlopen(base + "/health/ready", timeout=2) as response:
                         assert json.load(response)["status"] == "ready"
                     break
-                except (urllib.error.URLError, TimeoutError):
+                # Docker may accept the TCP connection before Uvicorn listens.
+                except (urllib.error.URLError, OSError):
                     time.sleep(0.5)
             else:
                 raise AssertionError("Migrated image never became ready: " + run("docker", "logs", cid))
