@@ -1,6 +1,6 @@
 # SQLite 正式迁移与恢复门禁
 
-> 2026-08-28；本轮范围：Alembic 基线、只读启动校验、隔离升级、容器恢复 CI。生产发布记录在验收后补充。
+> 2026-08-28；状态：**已部署生产并通过重建验收**。范围：Alembic 基线、只读启动校验、隔离升级、容器恢复 CI。
 > 不迁往 PostgreSQL，不改变科研数据含义，不配置未经确认的异机备份目的地。
 
 ## 1. 当前契约
@@ -11,6 +11,8 @@
 - 开发/测试仍允许 ORM 创建表；生产必须通过迁移工具显式初始化或接管。
 - 模型定义与连接引擎分离，导入模型不触发生产配置读取或数据库连接。
 - 基线仅验证 SQLite。未知引擎不能套用该迁移链，PostgreSQL 需单独设计与验收。
+
+未来结构变化必须增加新的 revision、对应来源/目标结构契约及升级/恢复测试，并更新工具允许的已知版本路径；不能修改本基线或通过无条件 stamp 绕过漂移检查。
 
 ## 2. 允许与拒绝的升级
 
@@ -91,3 +93,35 @@ python3 scripts/smoke_migration_container.py --image eaam-schema-ci
 ## 6. 实现依据
 
 采用 Alembic 的共享连接和事务接管方式，参见 [官方 Cookbook](https://alembic.sqlalchemy.org/en/latest/cookbook.html#sharing-a-connection-across-one-or-more-programmatic-migration-commands)。SQLite 后续涉及重建表的 ALTER 需另行评估外键、约束和数据复制，参见 [官方 batch migration 说明](https://alembic.sqlalchemy.org/en/latest/batch.html)；本轮不执行重建科研表的迁移。
+
+## 7. 生产发布证据（2026-08-28）
+
+- 代码 `2a8e8b8`，容器启动就绪等待修复 `595736c`；前端源码/镜像未变。
+- 本地与服务器镜像全套 **101 项测试通过**；服务器后端容器缺库/旧库拒绝、迁移、readiness、重建及恢复演练通过。
+- [595736c CI](https://github.com/Xiang-Leo/EAAM/actions/runs/33178948620) 的后端、前端和新增容器恢复任务全部通过。首次容器测试暴露启动连接重置，已在有界就绪等待中处理；不是放宽 schema 校验。
+- 真实库副本的原 13 表所有行/列完全保留；API smoke 包括真实样品证据、统计、筛选及中文矩阵导出。数据仍为 **118 / 17,782 / 419,912**，科研版本 `d3a3a3cdacd3…` 不变。
+- 停止前后端、最终备份后切换整个数据库目录；先启动后端并核验，再重建后端核验，最后恢复前端访问。全表摘要未因启动或重建发生变化。
+- 原业务表和 6 条审计均保持不变；只新增一行 `alembic_version`。本次是 schema 接管，不重复生成科研 release 或伪造导入任务。
+
+| 证据 | 值 |
+| --- | --- |
+| schema revision | `20260828_01` |
+| 备份/记录目录 | `/home/xiangxiang/backups/eaam-schema-20260828` |
+| 最终旧库 | `final-before.db`，38,359,040 字节 |
+| 重建后新库 | `after-recreate.db`，38,367,232 字节 |
+| 操作清单 | 同目录 `final-before.manifest.json`、`release.json`（私有，不进 Git） |
+| 旧活动目录 | `/home/xiangxiang/eaam-state/database-before-schema-20260828`（保留） |
+| 回退镜像 | `eaam-backend:pre-schema-20260828`（保留） |
+
+```text
+final-before.db SHA-256:
+a108c333be4a56c57f04f2e8b21795ff4231de96390ef0917107d9b9ce10cedc
+after-recreate.db SHA-256（与启动后/重建前一致）:
+d6424f1c251a19152c3c0265a9c90a146f849706d05b2ca8bdfcea45f17b4de6
+新版全部表 logical SHA-256:
+1f6f4ae3d77da9d85298a9a15210d2a5766a491704e7a97238e706ac76880856
+新版后端镜像:
+sha256:ebf439add15e202edd9466274561afe6ff8a1aaf766a0fa33fb285f602d11a23
+```
+
+新旧全库摘要不同是因为新增版本表；旧业务表逐值摘要一致。8 月 27 日的科研数据和所有旧备份/镜像均保留，没有清理其他项目。

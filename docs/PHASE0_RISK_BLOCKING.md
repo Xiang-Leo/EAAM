@@ -2,7 +2,7 @@
 
 > 状态：初始代码已合并；P0-R1 持久化与 P0-R2 导入事务已修复；P0-R3 本批权威数据接入与生产验收通过；新修复在 PR #2，尚未合并
 > 实施日期：2026-08-08
-> 最近复核：2026-08-27；完整现状与数据清单见 [PROJECT_STATUS.md](./PROJECT_STATUS.md)
+> 最近复核：2026-08-28；正式迁移和后端容器恢复 CI 已补齐；完整现状见 [PROJECT_STATUS.md](./PROJECT_STATUS.md)
 
 ## 生产持久化阻断项：已修复（2026-08-27）
 
@@ -66,13 +66,15 @@
 2. 管理员 Bearer token 仍保存在浏览器 localStorage，存在 XSS 窃取风险；建议迁移到 HttpOnly、Secure、SameSite cookie，并配套 CSRF 防护与会话撤销；
 3. 后台备份已替换为 online backup 并通过 WAL 用例，在线覆盖恢复接口已禁用；完整停写恢复工具、异机备份与自动演练仍待完成；
 4. Git 历史中的数据库副本尚未完成敏感性评估或清理；
-5. CI 基线已运行，但尚无容器构建/挂载/迁移/恢复自动门禁；
+5. 后端容器构建、缺库/旧库拒绝、迁移、重建/恢复已纳入 CI；完整 Compose 与网关/发布权限门禁仍待扩展；
 6. 本轮代码已提交到 PR #2、CI 通过，尚待合并；独立备份仍在同一服务器，需确定异机备份位置及保留策略；
 7. 测试存在 `datetime.utcnow()` 弃用警告；Next.js 16 的严格 lint 还报告既有的 effect、`any` 与 `<img>` 警告。它们不阻断本阶段，但应进入 Phase 1 清理并移除临时 warning 覆盖。
 8. 当前环境未安装 `pip-audit`，仅完成 `pip check`；Python 依赖漏洞扫描必须在 Phase 1 纳入 CI。
 9. 本批元数据处理规则已确认并执行，但两条年代冲突、坐标精度、分析参数及古 DNA QC 仍待科研核实。旧失败任务保留，历史形成过程不能仅凭复现断定。
 
 最新接入验证：74 项 Python 测试通过；前端 lint/build 通过（0 error、25 条既有 warning）；`721fb7f` 的远端 CI 通过。生产逐记录核验、真实 API/浏览器测试和容器重建前后全表摘要比对通过。旧只读审核见 [METADATA_AUDIT.md](./METADATA_AUDIT.md)，最新科学数据规则见 [AUTHORITATIVE_DATA.md](./AUTHORITATIVE_DATA.md)。
+
+8 月 28 日工程追加：101 项测试通过；Alembic 基线、隔离升级、生产版本/结构门禁和容器恢复 CI 通过，详见 [SCHEMA_MIGRATIONS.md](./SCHEMA_MIGRATIONS.md)。
 
 ## 上线前人工门槛
 
