@@ -50,7 +50,7 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
     .map((site) => {
       const longitude = Number(site.longitude);
       const latitude = Number(site.latitude);
-      if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
+      if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(latitude) > 85.051129 || Math.abs(longitude) > 180) return null;
       const pos = lonLatToWorld(longitude, latitude, MAP_ZOOM);
       return {
         ...site,
@@ -66,7 +66,7 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
     <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
       <div className="mb-4">
         <h2 className="text-base font-semibold text-gray-700">Sampling Map</h2>
-        <p className="text-xs text-gray-500 mt-1">CartoDB Positron basemap with sampling locations scaled by sample count.</p>
+        <p className="text-xs text-gray-500 mt-1">Metadata coordinates scaled by sample count. Coordinate precision is unverified; points are not guaranteed excavation locations.</p>
       </div>
       <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-gray-100" style={{ height: MAP_HEIGHT }}>
         {tiles.map((tile) => (
@@ -112,8 +112,8 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
 
 function StatCard({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col gap-1 shadow-sm transition-shadow hover:shadow-md">
-      <span className="text-3xl font-bold text-indigo-700">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 xl:p-6 flex flex-col gap-1 shadow-sm transition-shadow hover:shadow-md">
+      <span className="text-2xl xl:text-3xl font-bold text-indigo-700">
         {typeof value === 'number' ? value.toLocaleString() : value}
       </span>
       <span className="text-sm text-gray-500">{label}</span>
@@ -122,9 +122,9 @@ function StatCard({ label, value }: { label: string; value: number | string }) {
 }
 
 const QUICK_LINKS = [
-  { href: '/samples',          label: '→ Browse all samples',          desc: 'Filter by dynasty, region, sex, and more' },
-  { href: '/taxa',             label: '→ Search & explore taxa',       desc: 'Find top taxa and compare groups' },
-  { href: '/taxa/distribution',label: '→ Taxon distribution charts',   desc: 'Cross-group abundance visualizations' },
+  { href: '/samples',          label: '→ Browse all samples',          desc: 'Open a sample to view its Kraken profile, counts, and relative abundance' },
+  { href: '/taxa',             label: '→ Search & explore taxa',       desc: 'Compare top Kraken taxa across filtered sample groups' },
+  { href: '/taxa/distribution',label: '→ Taxon distribution charts',   desc: 'View Kraken taxon abundances by dynasty, region, or subsistence' },
   { href: '/ai-query',         label: '→ AI query assistant',          desc: 'Ask questions in natural language' },
 ];
 
@@ -185,9 +185,9 @@ export default function DashboardPage() {
 
       {loading && !error && (
         <div className="space-y-8 animate-pulse">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="h-28 bg-gray-100 rounded-xl" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(12rem,1.3fr)] gap-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="h-44 bg-gray-100 rounded-xl" />
             ))}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -200,12 +200,20 @@ export default function DashboardPage() {
       {data && !loading && (
         <>
           {/* Stats Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(12rem,1.3fr)] gap-4">
             <StatCard label="Total Samples" value={data.sample_count} />
             <StatCard label="Total Taxa" value={data.taxon_count} />
             <StatCard label="Abundance Rows" value={data.abundance_count} />
             <StatCard label="Dynasties" value={data.dynasty_count} />
             <StatCard label="Provinces" value={data.province_count} />
+            <section aria-labelledby="kraken-results-heading" className="bg-white rounded-xl border border-gray-200 p-4 xl:p-6 shadow-sm transition-shadow hover:shadow-md">
+              <h2 id="kraken-results-heading" className="text-sm font-semibold text-gray-700">View Kraken results</h2>
+              <nav aria-label="Kraken results" className="mt-3 flex flex-col gap-2 text-sm">
+                <Link href="/samples" className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-4">Sample profiles →</Link>
+                <Link href="/taxa" className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-4">Top taxa →</Link>
+                <Link href="/taxa/distribution" className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-4">Taxon distributions →</Link>
+              </nav>
+            </section>
           </div>
 
           {/* Charts */}
@@ -226,35 +234,9 @@ export default function DashboardPage() {
 
           <SamplingTileMap locations={data.sample_locations} />
 
-          {/* Rank Distribution & Quick Links */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Rank counts table */}
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm lg:col-span-1">
-              <h2 className="text-base font-semibold text-gray-700 mb-4">Taxa by Rank</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-gray-50 border-b border-gray-100">
-                    <tr>
-                      <th className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Rank</th>
-                      <th className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase text-right">Count</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {data.rank_distribution.map((r) => (
-                      <tr key={r.rank} className="hover:bg-indigo-50 transition-colors">
-                        <td className="px-3 py-2 text-gray-700 capitalize">{r.rank}</td>
-                        <td className="px-3 py-2 text-gray-600 font-mono text-right">{r.count.toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Quick links */}
-            <div className="lg:col-span-2">
-              <h2 className="text-base font-semibold text-gray-700 mb-3">Explore</h2>
+          {/* Quick links */}
+          <section aria-labelledby="explore-heading">
+              <h2 id="explore-heading" className="text-base font-semibold text-gray-700 mb-3">Explore</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {QUICK_LINKS.map(({ href, label, desc }) => (
                   <Link
@@ -267,9 +249,7 @@ export default function DashboardPage() {
                   </Link>
                 ))}
               </div>
-            </div>
-
-          </div>
+          </section>
         </>
       )}
     </div>

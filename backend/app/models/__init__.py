@@ -8,6 +8,7 @@ backend/app/models/__init__.py
 from .sample import Sample
 from .taxon import Taxon
 from .taxonomy_abundance import TaxonomyAbundance
+from .dataset import DatasetRelease, SampleEvidence
 from .admin import (
     AdminSession,
     AdminUpload,
@@ -20,6 +21,8 @@ from .admin import (
 )
 
 __all__ = [
+    "DatasetRelease",
+    "SampleEvidence",
     "Sample",
     "Taxon",
     "TaxonomyAbundance",

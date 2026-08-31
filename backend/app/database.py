@@ -6,26 +6,25 @@ SQLAlchemy 2.0 风格的数据库引擎、会话工厂和 Base 声明。
 """
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
+from sqlalchemy.orm import sessionmaker, Session
 from typing import Generator
 
 from .config import get_settings
+from .persistence import validate_production_database
+from .base import Base
 
 
 # ---------------------------------------------------------------------------
 # 声明基类（所有 ORM 模型继承此类）
 # ---------------------------------------------------------------------------
-class Base(DeclarativeBase):
-    """SQLAlchemy 2.0 DeclarativeBase，所有 ORM Model 的公共基类。"""
-    pass
-
-
 # ---------------------------------------------------------------------------
 # 引擎工厂
 # ---------------------------------------------------------------------------
 def _make_engine():
     settings = get_settings()
     url = settings.DATABASE_URL
+    # Must run before create_all or an engine connection can silently create a DB.
+    validate_production_database(url, settings.APP_ENV)
 
     connect_args: dict = {}
 
@@ -90,7 +89,12 @@ def get_db() -> Generator[Session, None, None]:
 # 便捷函数：创建所有表（开发 / 测试时使用）
 # ---------------------------------------------------------------------------
 def create_all_tables() -> None:
-    """根据 ORM 模型定义在数据库中创建所有表（若不存在）。"""
+    """Development setup only; production validates a separately migrated schema."""
+    if get_settings().APP_ENV == "production":
+        from .schema_version import require_current_schema
+        with engine.connect() as connection:
+            require_current_schema(connection)
+        return
     Base.metadata.create_all(bind=engine)
     _apply_lightweight_sqlite_migrations()
 

@@ -8,7 +8,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Sample, Taxon, TaxonomyAbundance
+from app.models import Sample, Taxon, TaxonomyAbundance, DatasetRelease
+import math
 
 router = APIRouter()
 
@@ -90,6 +91,8 @@ def _build_sample_locations(samples: list[Sample]) -> list[dict]:
         if sample.latitude is not None and sample.longitude is not None:
             latitude = sample.latitude
             longitude = sample.longitude
+            if not (math.isfinite(latitude) and math.isfinite(longitude) and -90 <= latitude <= 90 and -180 <= longitude <= 180):
+                continue
         else:
             fallback = _fallback_coordinates(sample.province, sample.region)
             if fallback is None:
@@ -163,7 +166,14 @@ def get_summary(db: Session = Depends(get_db)):
         .all()
     )
 
+    release = db.query(DatasetRelease).filter_by(is_active=True).order_by(DatasetRelease.created_at.desc()).first()
+    dataset = None if release is None else {
+        'id': release.id, 'name': release.name, 'created_at': release.created_at.isoformat(),
+        'policies': release.policies, 'summary': release.summary,
+        'metadata_sha256': release.source_hashes.get('metadata.xlsx'),
+    }
     return {
+        "dataset": dataset,
         "sample_count":    n_samples,
         "taxon_count":     n_taxa,
         "abundance_count": n_abundance,

@@ -9,6 +9,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
+import os
 import re
 import secrets
 import shutil
@@ -25,6 +27,7 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.sqlite_backup import backup as verified_sqlite_backup
 from app.models import (
     AdminSession,
     AdminUpload,
@@ -55,6 +58,7 @@ def log_audit(
     status_value: str = "success",
     detail: str | dict | None = None,
     username_value: str | None = None,
+    commit: bool = True,
 ) -> None:
     if isinstance(detail, dict):
         detail_text = json.dumps(detail, ensure_ascii=False)
@@ -71,7 +75,8 @@ def log_audit(
             detail=detail_text,
         )
     )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def _hash_password(password: str, salt: str | None = None) -> str:
@@ -574,6 +579,7 @@ def _parse_number(value: str) -> float | None:
 
 
 def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tuple[int, list[str]]:
+    # Transaction ownership belongs to _execute_import_job, including validation failures.
     sep = "\t" if path.suffix.lower() == ".tsv" else ","
     df = _read_table(path, sep)
     df = _rename_with_aliases(df, mapping, SAMPLE_COLUMN_ALIASES)
@@ -614,9 +620,10 @@ def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tup
             if not value:
                 return None
             parsed = _parse_number(value)
-            if parsed is not None:
+            limit = 90 if col == "latitude" else 180
+            if parsed is not None and math.isfinite(parsed) and -limit <= parsed <= limit:
                 return parsed
-            errors.append(f"Invalid number for sample {sid}, column {col}: {value!r}")
+            errors.append(f"Invalid coordinate for sample {sid}, column {col}: {value!r}; expected [-{limit}, {limit}].")
             return None
 
         sample.province = text("province")
@@ -634,7 +641,6 @@ def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tup
 
     if errors:
         return 0, errors
-    db.commit()
     return inserted_or_updated, []
 
 
@@ -726,12 +732,10 @@ def _import_gene_family(db: Session, upload: AdminUpload, mapping: dict | None =
                 batch.clear()
 
     if errors:
-        db.rollback()
         return 0, errors
     if batch:
         db.bulk_insert_mappings(FunctionalAbundance, batch)
         inserted += len(batch)
-    db.commit()
     return inserted, []
 
 
@@ -822,12 +826,10 @@ def _import_pathway(db: Session, upload: AdminUpload, mapping: dict | None = Non
                 batch.clear()
 
     if errors:
-        db.rollback()
         return 0, errors
     if batch:
         db.bulk_insert_mappings(FunctionalAbundance, batch)
         inserted += len(batch)
-    db.commit()
     return inserted, []
 
 
@@ -881,6 +883,8 @@ def _execute_import_job(
             success_message = ""
 
         if errors:
+            # Roll back every business write before recording a failed task.
+            db.rollback()
             _write_report(error_path, errors)
             job.status = "failed"
             job.message = f"Import failed with {len(errors)} validation error(s)."
@@ -889,22 +893,37 @@ def _execute_import_job(
         else:
             job.status = "success"
             job.message = success_message
+            job.error_report_path = None
             log_lines.extend(["Status: success", success_message])
+
+        job.completed_at = datetime.utcnow()
+        job.log_path = str(log_path)
+        _write_report(log_path, log_lines)
+        db.add(job)
+        # Data, successful task state and audit are committed together, exactly once.
+        log_audit(db, user, "import.run", "import_job", job.id, status_value=job.status,
+                  detail={"upload_id": upload.id, "message": job.message}, commit=False)
+        db.commit()
     except Exception as exc:
         db.rollback()
-        _write_report(error_path, [f"Unexpected import error: {exc}"])
         job.status = "failed"
         job.message = f"Unexpected import error: {exc}"
-        job.error_report_path = str(error_path)
-        log_lines.extend(["Status: failed", job.message])
-
-    job.completed_at = datetime.utcnow()
-    job.log_path = str(log_path)
-    _write_report(log_path, log_lines)
-    db.add(job)
-    db.commit()
+        job.completed_at = datetime.utcnow()
+        job.error_report_path = None
+        job.log_path = None
+        # A full/unwritable report disk must not prevent a durable failed task record.
+        try:
+            _write_report(error_path, [job.message])
+            job.error_report_path = str(error_path)
+            _write_report(log_path, log_lines[:4] + ["Status: failed", job.message])
+            job.log_path = str(log_path)
+        except OSError:
+            job.message += " Report files could not be written."
+        db.add(job)
+        log_audit(db, user, "import.run", "import_job", job.id, status_value="failed",
+                  detail={"upload_id": upload.id, "message": job.message}, commit=False)
+        db.commit()
     db.refresh(job)
-    log_audit(db, user, "import.run", "import_job", job.id, status_value=job.status, detail={"upload_id": upload.id, "message": job.message})
     return job
 
 
@@ -949,7 +968,7 @@ def _sqlite_database_path() -> Path:
 
 def _backup_dir() -> Path:
     path = Path(get_settings().ADMIN_UPLOAD_DIR).resolve() / "backups"
-    path.mkdir(parents=True, exist_ok=True)
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 
 
@@ -960,9 +979,16 @@ def create_database_backup(db: Session, user: AdminUser, label: str | None = Non
 
     stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
     safe_label = re.sub(r"[^A-Za-z0-9_.-]+", "_", (label or "manual")).strip("._") or "manual"
-    filename = f"eaam_{safe_label}_{stamp}.db"
+    filename = f"eaam_{safe_label[:80]}_{stamp}_{uuid.uuid4().hex[:12]}.db"
     destination = _backup_dir() / filename
-    shutil.copy2(source, destination)
+    verification = verified_sqlite_backup(source, destination)
+    manifest = {**verification, "filename": filename, "created_at": datetime.utcnow().isoformat() + "Z",
+                "app_version": get_settings().APP_VERSION, "method": "sqlite-online-backup"}
+    manifest_path = destination.with_suffix(".db.manifest.json")
+    with os.fdopen(os.open(manifest_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+        json.dump(manifest, handle, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
 
     backup = BackupJob(
         status="success",
@@ -970,53 +996,25 @@ def create_database_backup(db: Session, user: AdminUser, label: str | None = Non
         filename=filename,
         path=str(destination),
         size_bytes=destination.stat().st_size,
-        message=f"Backup created from {source}.",
+        message=f"Verified online backup. SHA-256: {verification['file_sha256']}. Manifest: {manifest_path.name}",
         created_by=user.id,
     )
     db.add(backup)
+    db.flush()
+    log_audit(db, user, "backup.create", "backup", backup.id,
+              detail={"filename": filename, "sha256": verification["file_sha256"]}, commit=False)
     db.commit()
     db.refresh(backup)
-    log_audit(db, user, "backup.create", "backup", backup.id, detail={"filename": filename})
     return backup
 
 
 def restore_database_backup(db: Session, backup_id: int, user: AdminUser) -> BackupJob:
-    backup = db.query(BackupJob).filter(BackupJob.id == backup_id, BackupJob.action == "backup").first()
-    if backup is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup not found.")
-
-    source = Path(backup.path)
-    if not source.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup file is missing.")
-
-    destination = _sqlite_database_path()
-    pre_restore_name = f"eaam_pre_restore_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.db"
-    pre_restore_path = _backup_dir() / pre_restore_name
-
-    # Ensure all pending ORM changes are flushed before replacing the SQLite file.
-    db.commit()
-
-    from app.database import engine
-
-    engine.dispose()
-    if destination.exists():
-        shutil.copy2(destination, pre_restore_path)
-    shutil.copy2(source, destination)
-
-    restore_record = BackupJob(
-        status="success",
-        action="restore",
-        filename=source.name,
-        path=str(source),
-        size_bytes=source.stat().st_size,
-        message=f"Restored backup {backup.id}. Pre-restore copy: {pre_restore_path.name}",
-        created_by=user.id,
+    # Disposing an engine does not stop other requests/workers or close checked-out
+    # connections. Never overwrite the active SQLite file from an HTTP request.
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Online restore is disabled. Restore a verified backup in a maintenance window with all writers stopped.",
     )
-    db.add(restore_record)
-    db.commit()
-    db.refresh(restore_record)
-    log_audit(db, user, "backup.restore", "backup", backup.id, detail={"restore_record": restore_record.id})
-    return restore_record
 
 
 def delete_imported_data(db: Session, job_id: int) -> tuple[DataImportJob, int]:

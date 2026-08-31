@@ -1,0 +1,2 @@
+# Offline, read-only Excel inspection; not needed by the web service.
+openpyxl==3.1.5

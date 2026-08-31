@@ -86,6 +86,18 @@ def test_health_check():
     assert response.json() == {"status": "ok"}
 
 
+def test_readiness_check(monkeypatch):
+    assert client.get("/health/ready").json() == {"status": "ready"}
+
+    def unavailable(*args, **kwargs):
+        raise ValueError("private database path must not be exposed")
+
+    monkeypatch.setattr("app.main.validate_production_database", unavailable)
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database is not ready"}
+
+
 def test_get_summary():
     """验证 GET /api/summary 在有数据和空数据下均不报错"""
     response = client.get("/api/summary")
@@ -115,6 +127,15 @@ def test_get_samples():
     data_tang = response_tang.json()
     assert data_tang["total"] == 1
     assert data_tang["items"][0]["sample_id"] == "Test_1"
+
+
+def test_dynamic_facets_and_unicode_export():
+    response = client.get('/api/samples/facets')
+    assert response.status_code == 200
+    assert response.json()['dynasty'] == ['Han', 'Tang']
+    response = client.get('/api/taxa/export', params={'dynasty': 'the Ming Dynasty †', 'region': '华东地区'})
+    assert response.status_code == 200
+    assert "filename*=UTF-8''" in response.headers['content-disposition']
 
 
 def test_search_taxa():

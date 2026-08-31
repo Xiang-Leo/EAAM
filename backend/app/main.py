@@ -14,11 +14,14 @@ EAAM FastAPI 应用入口。
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.database import create_all_tables
+from app.database import create_all_tables, get_db
+from app.persistence import validate_production_database
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 from app.api.routers import samples, taxa, summary, ai, admin
 
 # ---------------------------------------------------------------------------
@@ -39,7 +42,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """
     FastAPI lifespan context manager（替代已废弃的 on_event）。
-    - 启动时：确保数据库表已创建（不导入数据）。
+    - 启动时：生产只验证已迁移版本；开发可创建表（不导入数据）。
     - 关闭时：可在此释放资源（如连接池）。
     """
     settings = get_settings()
@@ -106,3 +109,18 @@ def root():
         "redoc":   "/redoc",
         "health":  "/health",
     }
+
+
+@app.get("/health/ready", tags=["Health"])
+def readiness(db: Session = Depends(get_db)):
+    """Check persisted file identity as well as database reachability."""
+    try:
+        validate_production_database(settings.DATABASE_URL, settings.APP_ENV, full_check=False)
+        if settings.APP_ENV == "production":
+            from app.schema_version import require_current_revision
+            require_current_revision(db.connection())
+        db.execute(text("SELECT 1 FROM samples LIMIT 1"))
+    except Exception:
+        # Do not disclose connection strings, paths, or database errors to clients.
+        raise HTTPException(status_code=503, detail="Database is not ready") from None
+    return {"status": "ready"}

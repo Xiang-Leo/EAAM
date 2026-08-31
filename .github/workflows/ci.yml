@@ -28,6 +28,20 @@ jobs:
       - name: Run complete Python test suite
         run: python -m pytest
 
+  migration-container:
+    name: Migration and restore container gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Build the actual backend image
+        run: docker build -t eaam-schema-ci ./backend
+
+      - name: Validate startup gates, migration, recreate and restore
+        run: python3 scripts/smoke_migration_container.py --image eaam-schema-ci
+
   frontend:
     name: Frontend lint and build
     runs-on: ubuntu-latest

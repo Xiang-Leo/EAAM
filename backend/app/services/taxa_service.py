@@ -121,7 +121,7 @@ def get_top_taxa(
     因 SQLite 不支持 MEDIAN，采用 Python/Pandas 在取回数据后计算。
     """
     # 1. 获取满足条件的样品 ID 列表
-    sample_query = db.query(Sample.id)
+    sample_query = db.query(Sample.id).filter(Sample.abundance_records.any())
     filters = _sample_filters(dynasty, province, region, sex, subsistence_pattern)
     if filters:
         sample_query = sample_query.filter(*filters)
@@ -137,53 +137,46 @@ def get_top_taxa(
         else TaxonomyAbundance.relative_abundance_lvl
     )
 
+    # Rank by SUM / full measured cohort, not by detected-only AVG. Fetch
+    # per-sample values only for the selected top taxa to keep memory bounded.
     rows = (
         db.query(
+            Taxon.id,
             Taxon.taxid,
             Taxon.name,
             Taxon.rank,
-            abund_col.label("abundance"),
-            TaxonomyAbundance.reads_all,
+            func.sum(abund_col).label("abundance_sum"),
+            func.sum(TaxonomyAbundance.reads_all).label("total_reads"),
         )
         .join(TaxonomyAbundance, Taxon.id == TaxonomyAbundance.taxon_id)
         .filter(
             TaxonomyAbundance.sample_id.in_(sample_pk_list),
             Taxon.rank == rank,
         )
-        .all()
+        .group_by(Taxon.id, Taxon.taxid, Taxon.name, Taxon.rank)
+        .order_by(func.sum(abund_col).desc(), Taxon.taxid, Taxon.id)
+        .limit(top_n).all()
     )
 
     if not rows:
         return []
 
-    # 3. pandas 聚合（均值、中位数、样品数、总 reads）
-    df = pd.DataFrame(rows, columns=["taxid", "name", "rank", "abundance", "reads_all"])
-
-    agg = (
-        df.groupby(["taxid", "name", "rank"])
-        .agg(
-            mean_abundance=("abundance", "mean"),
-            median_abundance=("abundance", "median"),
-            sample_count=("abundance", "count"),
-            total_reads=("reads_all", "sum"),
-        )
-        .reset_index()
-        .sort_values("mean_abundance", ascending=False)
-        .head(top_n)
-    )
-
-    return [
-        TopTaxonResult(
-            taxid=row["taxid"],
-            name=row["name"],
-            rank=row["rank"],
-            mean_abundance=round(row["mean_abundance"], 8),
-            median_abundance=round(row["median_abundance"], 8),
-            sample_count=int(row["sample_count"]),
-            total_reads=float(row["total_reads"]),
-        )
-        for _, row in agg.iterrows()
-    ]
+    values = {row.id: {} for row in rows}
+    for taxon_id, sample_id, abundance in db.query(
+        TaxonomyAbundance.taxon_id, TaxonomyAbundance.sample_id, abund_col
+    ).filter(TaxonomyAbundance.taxon_id.in_(values), TaxonomyAbundance.sample_id.in_(sample_pk_list)):
+        values[taxon_id][sample_id] = values[taxon_id].get(sample_id, 0.0) + float(abundance)
+    result = []
+    for row in rows:
+        observations = [values[row.id].get(pk, 0.0) for pk in sample_pk_list]
+        result.append(TopTaxonResult(
+            taxid=row.taxid, name=row.name, rank=row.rank,
+            mean_abundance=round(float(row.abundance_sum) / len(sample_pk_list), 8),
+            median_abundance=round(statistics.median(observations), 8),
+            sample_count=len(sample_pk_list), detected_sample_count=sum(value > 0 for value in observations),
+            total_reads=float(row.total_reads),
+        ))
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +212,7 @@ def get_taxon_distribution(
         return None
 
     # 2. 获取满足样品筛选条件的 sample PK
-    sample_query = db.query(Sample.id, getattr(Sample, group_by))
+    sample_query = db.query(Sample.id, getattr(Sample, group_by)).filter(Sample.abundance_records.any())
     filters = _sample_filters(dynasty, province, region, sex, subsistence_pattern)
     if filters:
         sample_query = sample_query.filter(*filters)
@@ -250,13 +243,13 @@ def get_taxon_distribution(
     rows = (
         db.query(
             TaxonomyAbundance.sample_id,
-            abund_col.label("abundance"),
+            func.sum(abund_col).label("abundance"),
         )
         .filter(
             TaxonomyAbundance.taxon_id == taxon_obj.id,
             TaxonomyAbundance.sample_id.in_(sample_pk_list),
         )
-        .all()
+        .group_by(TaxonomyAbundance.sample_id).all()
     )
 
     # 4. 构建 sample_id → abundance 映射（无记录的样品 abundance 记为 0）
@@ -320,6 +313,8 @@ def export_abundance_table(
         else TaxonomyAbundance.relative_abundance_lvl
     )
     filters = _sample_filters(dynasty, province, region, sex, subsistence_pattern)
+    sample_rows = db.query(Sample.sample_id, Sample.dynasty, Sample.province, Sample.region).filter(
+        Sample.abundance_records.any(), *filters).order_by(Sample.sample_id).all()
 
     query = (
         db.query(
@@ -343,7 +338,7 @@ def export_abundance_table(
     if not rows:
         if table_format == "long":
             return "sample_id,dynasty,province,region,taxid,name,rank,abundance\n"
-        return "sample_id,dynasty,province,region\n"
+        return pd.DataFrame(sample_rows, columns=['sample_id', 'dynasty', 'province', 'region']).to_csv(index=False)
 
     df = pd.DataFrame(
         rows,
@@ -355,13 +350,14 @@ def export_abundance_table(
     df["feature"] = df["name"].astype(str) + "|" + df["taxid"].astype(str)
     matrix = (
         df.pivot_table(
-            index=["sample_id", "dynasty", "province", "region"],
+            index="sample_id",
             columns="feature",
             values="abundance",
             aggfunc="sum",
             fill_value=0,
         )
-        .reset_index()
     )
+    metadata = pd.DataFrame(sample_rows, columns=['sample_id', 'dynasty', 'province', 'region']).set_index('sample_id')
+    matrix = metadata.join(matrix.reindex(metadata.index, fill_value=0)).reset_index()
     matrix.columns.name = None
     return matrix.to_csv(index=False)

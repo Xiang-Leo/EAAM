@@ -15,7 +15,9 @@ EAAM (East Asian Ancient Microbiome) 研究数据库是一个专为展示和分�
 ---
 
 ## 3. 数据输入格式
-项目依赖于存放在 `data/raw/` 目录下的两个原始输入文件：
+真实研究数据以用户指定的 `metadata.xlsx`、`kraken_raw/`、`tsv_long/` 为准，已核验并上线：**118 样品、17,782 taxa、419,912 条分类丰度**。原件不进入 Git，样品处理可追溯；规则、统计摘要与发布记录见 [真实数据说明](docs/AUTHORITATIVE_DATA.md)。不要把下面的模拟文件/旧转换流程直接用于本批正式数据。
+
+仓库用于开发演示的旧输入文件存放在 `data/raw/`：
 1. **`samples.csv`**: 样品的 Meta 数据（元数据）。
 2. **`kraken2_raw.tsv`**: 生物信息分析流水线产出的 Kraken2 宽表数据。
 
@@ -63,9 +65,9 @@ Kraken2 产出的宽表。对于每一个样品会有两列，以 `_all` 和 `_l
 
 3. **`import_to_db.py` (入库脚本)**
    ```bash
-   python scripts/import_to_db.py --reset
+   python scripts/import_to_db.py
    ```
-   **功能**：将验证通过的长表数据与样品 Meta 数据导入后端的 SQLite 数据库（使用 `--reset` 参数可以抹除原有数据从头导入），并在终端显示导入量统计。
+   **功能**：将验证通过的长表数据与样品 Meta 数据导入本地开发 SQLite 数据库，并在终端显示导入量统计。仓库文件是模拟数据，不要导入生产。`--reset` 会清除原数据，仅可在可丢弃的开发库中明确使用。
 
 ---
 
@@ -96,12 +98,18 @@ npm run dev
 网站将运行在 `http://localhost:3000`。
 
 ## 9. Docker 启动方式
-为方便服务器部署，本仓库提供了一键容器化配置方案：
+生产运行数据必须保存在 Git 工作区之外；升级前先做一致性备份。首次部署流程如下：
 ```bash
 # 根目录下执行。先复制配置并设置唯一的强管理员密码。
 cp .env.example .env
 # 可用 openssl rand -base64 32 生成密码，再填入 .env 的 ADMIN_PASSWORD。
-docker compose up --build
+# 同时设置 EAAM_STATE_DIR，例如 /home/xiangxiang/eaam-state。
+# 预先准备其 database/、uploads/ 目录，并将已验证的正式数据库恢复为
+# database/ancient_calculus.db；不要把模拟库当作生产数据。
+python scripts/check_persistence.py --state-dir /home/xiangxiang/eaam-state
+python scripts/check_schema.py --database /home/xiangxiang/eaam-state/database/ancient_calculus.db
+docker compose config --quiet
+docker compose up -d --build --wait
 ```
 若 `ADMIN_PASSWORD` 为空、仍为 `change-me` 或少于 12 个字符，production 配置会拒绝启动。
 
@@ -115,9 +123,15 @@ docker compose up --build
 `FRONTEND_BIND_ADDRESS=0.0.0.0`，并同时配置防火墙。不要把内部后端地址写入
 `NEXT_PUBLIC_API_BASE_URL`，默认保持该值为空。
 
-Docker 后端通过 bind mount 读取宿主机的 `backend/ancient_calculus.db`。数据库及
-SQLite 的 `-wal`/`-shm` 运行文件不再由 Git 分发。首次部署前请运行
-`python scripts/import_to_db.py --reset` 生成本地数据库，或放置经过验证的数据库文件。
+Docker 后端将 `${EAAM_STATE_DIR}/database` 整个目录挂载到 `/app/state`，数据库为
+`/app/state/ancient_calculus.db`，WAL/SHM 与主库保存在同一持久目录；上传目录也迁出 Git。
+Compose 不自动创建缺失的挂载目录，production 在数据库缺失、为空、损坏、无核心表或
+已取消链接时拒绝启动。生产启动还要求已迁移至当前 Alembic 版本且结构匹配，不再自动改表。
+`/health/ready` 检查持久文件、迁移版本与数据库查询，前端等待后端健康后启动。
+发布前必须运行上述宿主机预检，它还会拒绝将状态目录放在任何 Git 工作区内。
+新的空环境需要经过审核的数据库初始化/迁移，不能通过启动应用静默生成空生产库。
+首次初始化或升级先通过 [正式迁移流程](docs/SCHEMA_MIGRATIONS.md) 生成新的已验证数据库，再在停写窗口切换；不要对在线库运行 stamp/ALTER。
+备份、恢复与验收步骤见 [持久化修复与运维手册](docs/PERSISTENCE_RECOVERY.md)。
 
 ### 管理员后台（第一期）
 
@@ -153,9 +167,14 @@ ADMIN_PASSWORD=请替换为唯一且至少12字符的强密码
 - 从备份恢复数据库
 - 删除某次 KO / pathway 功能丰度导入的数据
 
-上传文件和导入报告会保存到宿主机 `./uploads`，并通过 Docker 挂载到后端容器 `/app/uploads`。
-SQLite 数据库文件通过 `./backend/ancient_calculus.db:/app/ancient_calculus.db` 挂载，后台导入、删除、恢复后的数据会保留在宿主机文件中。
-数据库备份会保存到 `./uploads/backups`。当前备份 / 恢复功能面向 SQLite 部署；若切换到 PostgreSQL，应改用 `pg_dump` / `pg_restore` 工作流。
+上传文件和导入报告保存在 `${EAAM_STATE_DIR}/uploads`，容器内仍为 `/app/uploads`。
+数据库目录挂载保证主库及 WAL/SHM 一起持久化，不再依赖仓库内单个文件的 inode。
+后台备份目录为 `${EAAM_STATE_DIR}/uploads/backups`；后台与 CLI 共用 SQLite online backup，
+校验全部表内容、完整性和外键。后台同时生成私有 `.db.manifest.json`，记录哈希、行数与版本信息。
+**在线恢复接口已禁用（409），页面不提供覆盖恢复按钮。** 恢复必须在维护窗口停写后，
+先验证隔离副本，再切换独立状态目录。手册中的 `scripts/backup_sqlite.py` 可用于独立目录备份；
+还需建立异机备份，后台本机快照不能覆盖整机故障。
+若切换到 PostgreSQL，应改用 `pg_dump` / `pg_restore` 工作流。
 
 ### 测试与发布检查
 

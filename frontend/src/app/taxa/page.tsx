@@ -5,15 +5,11 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { getTaxaExportUrl, getTopTaxa } from '@/lib/api';
 import type { TopTaxonResult, GetTopTaxaParams } from '@/types/api';
+import { useSampleFacets } from '@/lib/useSampleFacets';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
 const RANKS        = ['phylum', 'class', 'order', 'family', 'genus', 'species'];
-const DYNASTIES    = ['', 'Tang', 'Han', 'Ming', 'Zhou', 'Shang'];
-const PROVINCES    = ['', 'Henan', 'Shaanxi', 'Shanxi', 'Sichuan', 'Gansu', 'Xinjiang'];
-const REGIONS      = ['', 'North', 'South', 'Central', 'East', 'Southwest', 'Northwest'];
-const SEXES        = ['', 'M', 'F', 'Unknown'];
-const SUBSISTENCES = ['', 'Agriculture', 'Pastoralism', 'Mixed', 'Foraging'];
 const TOP_NS       = [10, 20, 30, 50];
 
 function FilterSelect({
@@ -41,6 +37,7 @@ function FilterSelect({
 }
 
 export default function TaxaPage() {
+  const { options: { dynasty: DYNASTIES, province: PROVINCES, region: REGIONS, sex: SEXES, subsistence_pattern: SUBSISTENCES }, error: facetError } = useSampleFacets();
   const [filters, setFilters] = useState<GetTopTaxaParams>({
     rank: 'genus',
     top_n: 20,
@@ -140,6 +137,7 @@ export default function TaxaPage() {
       </div>
 
       {/* Query Form */}
+      {facetError && <p role="alert" className="text-sm text-red-700">Filter options could not load: {facetError}</p>}
       <form onSubmit={handleSearch} className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
         <div className="flex flex-wrap gap-4 items-end">
           <FilterSelect label="Rank (Required)" value={rank} options={RANKS} onChange={setRank} />
@@ -249,7 +247,7 @@ export default function TaxaPage() {
                         <td className="px-4 py-2.5 text-right font-mono text-gray-600">
                           {(t.median_abundance * 100).toFixed(4)}%
                         </td>
-                        <td className="px-4 py-2.5 text-right text-gray-800">{t.sample_count}</td>
+                        <td className="px-4 py-2.5 text-right text-gray-800">{t.detected_sample_count} / {t.sample_count}</td>
                         <td className="px-4 py-2.5 text-right font-mono text-gray-600">
                           {t.total_reads.toLocaleString()}
                         </td>

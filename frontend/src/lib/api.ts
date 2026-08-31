@@ -16,6 +16,7 @@ import type {
   GetTaxonDistributionParams,
   SummaryResponse,
   AIQueryResponse,
+  SampleFacets,
 } from '@/types/api';
 
 // ---------------------------------------------------------------------------
@@ -88,6 +89,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 /** 获取数据库整体统计摘要（样品数、taxa 数、丰度记录数、朝代分布）。 */
 export function getSummary(): Promise<SummaryResponse> {
   return apiFetch('/api/summary');
+}
+
+export function getSampleFacets(): Promise<SampleFacets> {
+  return apiFetch('/api/samples/facets');
 }
 
 // ---------------------------------------------------------------------------

@@ -11,10 +11,11 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import String, Integer, Float, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..database import Base
+from ..base import Base
 
 if TYPE_CHECKING:
     from .taxonomy_abundance import TaxonomyAbundance
+    from .dataset import SampleEvidence
 
 
 class Sample(Base):
@@ -57,6 +58,10 @@ class Sample(Base):
     source: Mapped[Optional[str]] = mapped_column(String(256))
 
     # ---- 关系 --------------------------------------------------------------
+    evidence: Mapped[Optional["SampleEvidence"]] = relationship(
+        'SampleEvidence', back_populates='sample', cascade='all, delete-orphan',
+        uselist=False, lazy='selectin',
+    )
     abundance_records: Mapped[list["TaxonomyAbundance"]] = relationship(
         "TaxonomyAbundance",
         back_populates="sample",
