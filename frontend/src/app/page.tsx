@@ -122,9 +122,9 @@ function StatCard({ label, value }: { label: string; value: number | string }) {
 }
 
 const QUICK_LINKS = [
-  { href: '/samples',          label: '→ Browse all samples',          desc: 'Filter by dynasty, region, sex, and more' },
-  { href: '/taxa',             label: '→ Search & explore taxa',       desc: 'Find top taxa and compare groups' },
-  { href: '/taxa/distribution',label: '→ Taxon distribution charts',   desc: 'Cross-group abundance visualizations' },
+  { href: '/samples',          label: '→ Browse all samples',          desc: 'Open a sample to view its Kraken profile, counts, and relative abundance' },
+  { href: '/taxa',             label: '→ Search & explore taxa',       desc: 'Compare top Kraken taxa across filtered sample groups' },
+  { href: '/taxa/distribution',label: '→ Taxon distribution charts',   desc: 'View Kraken taxon abundances by dynasty, region, or subsistence' },
   { href: '/ai-query',         label: '→ AI query assistant',          desc: 'Ask questions in natural language' },
 ];
 
@@ -216,6 +216,14 @@ export default function DashboardPage() {
               <p>Classified: {(100 * data.dataset.summary.classified_fragments / data.dataset.summary.total_fragments).toFixed(4)}%. All abundance values use classified + unclassified fragments as the denominator.</p>
               <p>{data.dataset.summary.quality.coordinates_swapped} coordinate pairs corrected as confirmed; {data.dataset.summary.quality.date_conflicts} date conflicts excluded from normalized time statistics; {data.dataset.summary.quality.duplicate_references} duplicate reference ID flagged.</p>
               <p className="text-xs">Taxonomic detections are descriptive, not proof of ancient origin or disease. No real functional (KO/pathway) data has been supplied.</p>
+              <div className="border-t border-teal-200 pt-3">
+                <p className="font-semibold">View Kraken results</p>
+                <nav aria-label="Kraken results" className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+                  <Link href="/samples" className="font-medium underline underline-offset-4 hover:text-teal-700">Sample profiles →</Link>
+                  <Link href="/taxa" className="font-medium underline underline-offset-4 hover:text-teal-700">Top taxa →</Link>
+                  <Link href="/taxa/distribution" className="font-medium underline underline-offset-4 hover:text-teal-700">Taxon distributions →</Link>
+                </nav>
+              </div>
             </section>
           )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -235,35 +243,9 @@ export default function DashboardPage() {
 
           <SamplingTileMap locations={data.sample_locations} />
 
-          {/* Rank Distribution & Quick Links */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Rank counts table */}
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm lg:col-span-1">
-              <h2 className="text-base font-semibold text-gray-700 mb-4">Taxa by Rank</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-gray-50 border-b border-gray-100">
-                    <tr>
-                      <th className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Rank</th>
-                      <th className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase text-right">Count</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {data.rank_distribution.map((r) => (
-                      <tr key={r.rank} className="hover:bg-indigo-50 transition-colors">
-                        <td className="px-3 py-2 text-gray-700 capitalize">{r.rank}</td>
-                        <td className="px-3 py-2 text-gray-600 font-mono text-right">{r.count.toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Quick links */}
-            <div className="lg:col-span-2">
-              <h2 className="text-base font-semibold text-gray-700 mb-3">Explore</h2>
+          {/* Quick links */}
+          <section aria-labelledby="explore-heading">
+              <h2 id="explore-heading" className="text-base font-semibold text-gray-700 mb-3">Explore</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {QUICK_LINKS.map(({ href, label, desc }) => (
                   <Link
@@ -276,9 +258,7 @@ export default function DashboardPage() {
                   </Link>
                 ))}
               </div>
-            </div>
-
-          </div>
+          </section>
         </>
       )}
     </div>

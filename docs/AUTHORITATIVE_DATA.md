@@ -178,6 +178,14 @@ JSON 含逐样品信息、源文件哈希和冲突证据，不应提交到公共
 新版逻辑摘要：`d270b5ec43a4a55900bcf12775cff9c733a8e06d23f037ef559a00548c754659`。
 备份与旧数据库目录/镜像均保留；这些副本仍在同一 ECS，**不等于异机灾备**。恢复说明见 [PERSISTENCE_RECOVERY.md](./PERSISTENCE_RECOVERY.md#8-真实数据替换发布2026-08-27)。
 
+## 7. 在网站中查看 Kraken 结果（2026-08-31）
+
+- **Samples → 样品详情 → Microbiome Profile**：查看单个样品的分类组成、clade 计数和相对丰度；通过 Rank 切换属、种等层级。
+- **Taxa → Top Taxa Explorer**：按样品条件筛选，查看所选层级的高丰度分类单元及组内统计；默认属级，切换种级后点击 Analyze。
+- **Distribution**：选择分类单元，比较其在朝代、地区、生业等分组中的丰度分布。
+
+首页数据说明新增 **View Kraken results** 入口。原 **Taxa by Rank** 仅展示各层级分类条目数量，已从首页移除；不删除分类记录，也不改变上述分析的层级筛选或丰度口径。这些页面展示报告解析后的分类结果，不是原始 `.report` 文件浏览器。
+
 ## 7. 下一步（按优先级）
 
 1. 审阅合并 PR #2；确定异机备份目标与保留期。8 月 28 日已补齐 Alembic SQLite 基线及后端容器迁移/恢复 CI，详见 [SCHEMA_MIGRATIONS.md](./SCHEMA_MIGRATIONS.md)。
