@@ -112,8 +112,8 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
 
 function StatCard({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col gap-1 shadow-sm transition-shadow hover:shadow-md">
-      <span className="text-3xl font-bold text-indigo-700">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 xl:p-6 flex flex-col gap-1 shadow-sm transition-shadow hover:shadow-md">
+      <span className="text-2xl xl:text-3xl font-bold text-indigo-700">
         {typeof value === 'number' ? value.toLocaleString() : value}
       </span>
       <span className="text-sm text-gray-500">{label}</span>
@@ -185,9 +185,9 @@ export default function DashboardPage() {
 
       {loading && !error && (
         <div className="space-y-8 animate-pulse">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="h-28 bg-gray-100 rounded-xl" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(12rem,1.3fr)] gap-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="h-44 bg-gray-100 rounded-xl" />
             ))}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -200,32 +200,23 @@ export default function DashboardPage() {
       {data && !loading && (
         <>
           {/* Stats Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(12rem,1.3fr)] gap-4">
             <StatCard label="Total Samples" value={data.sample_count} />
             <StatCard label="Total Taxa" value={data.taxon_count} />
             <StatCard label="Abundance Rows" value={data.abundance_count} />
             <StatCard label="Dynasties" value={data.dynasty_count} />
             <StatCard label="Provinces" value={data.province_count} />
+            <section aria-labelledby="kraken-results-heading" className="bg-white rounded-xl border border-gray-200 p-4 xl:p-6 shadow-sm transition-shadow hover:shadow-md">
+              <h2 id="kraken-results-heading" className="text-sm font-semibold text-gray-700">View Kraken results</h2>
+              <nav aria-label="Kraken results" className="mt-3 flex flex-col gap-2 text-sm">
+                <Link href="/samples" className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-4">Sample profiles →</Link>
+                <Link href="/taxa" className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-4">Top taxa →</Link>
+                <Link href="/taxa/distribution" className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-4">Taxon distributions →</Link>
+              </nav>
+            </section>
           </div>
 
           {/* Charts */}
-          {data.dataset && (
-            <section className="rounded-xl border border-teal-200 bg-teal-50 p-5 space-y-2 text-sm text-teal-950">
-              <h2 className="font-semibold">Verified source dataset · {data.dataset.id.slice(0, 12)}</h2>
-              <p>metadata.xlsx + {data.dataset.summary.sample_count} Kraken reports · {data.dataset.summary.site_count} site names · {data.dataset.summary.total_fragments.toLocaleString()} fragments.</p>
-              <p>Classified: {(100 * data.dataset.summary.classified_fragments / data.dataset.summary.total_fragments).toFixed(4)}%. All abundance values use classified + unclassified fragments as the denominator.</p>
-              <p>{data.dataset.summary.quality.coordinates_swapped} coordinate pairs corrected as confirmed; {data.dataset.summary.quality.date_conflicts} date conflicts excluded from normalized time statistics; {data.dataset.summary.quality.duplicate_references} duplicate reference ID flagged.</p>
-              <p className="text-xs">Taxonomic detections are descriptive, not proof of ancient origin or disease. No real functional (KO/pathway) data has been supplied.</p>
-              <div className="border-t border-teal-200 pt-3">
-                <p className="font-semibold">View Kraken results</p>
-                <nav aria-label="Kraken results" className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-                  <Link href="/samples" className="font-medium underline underline-offset-4 hover:text-teal-700">Sample profiles →</Link>
-                  <Link href="/taxa" className="font-medium underline underline-offset-4 hover:text-teal-700">Top taxa →</Link>
-                  <Link href="/taxa/distribution" className="font-medium underline underline-offset-4 hover:text-teal-700">Taxon distributions →</Link>
-                </nav>
-              </div>
-            </section>
-          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
               <ReactECharts 
