@@ -6,7 +6,6 @@ import dynamic from 'next/dynamic';
 import { searchTaxa, getTaxonDistribution } from '@/lib/api';
 import type { TaxonSearchResult, TaxonDistributionResponse } from '@/types/api';
 import { useSampleFacets } from '@/lib/useSampleFacets';
-import AbundanceNote from '@/components/AbundanceNote';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
@@ -174,7 +173,6 @@ function DistributionPageContent() {
 
   return (
     <div className="space-y-8">
-      <AbundanceNote />
       {facetError && <p role="alert" className="text-sm text-red-700">Filter options could not load: {facetError}</p>}
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Taxon Distribution</h1>

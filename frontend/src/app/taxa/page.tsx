@@ -6,7 +6,6 @@ import dynamic from 'next/dynamic';
 import { getTaxaExportUrl, getTopTaxa } from '@/lib/api';
 import type { TopTaxonResult, GetTopTaxaParams } from '@/types/api';
 import { useSampleFacets } from '@/lib/useSampleFacets';
-import AbundanceNote from '@/components/AbundanceNote';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
@@ -138,7 +137,6 @@ export default function TaxaPage() {
       </div>
 
       {/* Query Form */}
-      <AbundanceNote />
       {facetError && <p role="alert" className="text-sm text-red-700">Filter options could not load: {facetError}</p>}
       <form onSubmit={handleSearch} className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
         <div className="flex flex-wrap gap-4 items-end">
