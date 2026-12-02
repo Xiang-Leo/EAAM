@@ -41,6 +41,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, Session
 
+from app.sample_dates import import_date_fields
 from app.database import Base
 from app.models import Sample, Taxon, TaxonomyAbundance
 
@@ -130,7 +131,7 @@ def import_samples(
     返回 {sample_id: Sample.id} 映射。
     """
     logger.info("── 步骤 1/3：导入样品元数据 ─────────────────────────")
-    df = pd.read_csv(samples_path, dtype=str)
+    df = pd.read_csv(samples_path, dtype=str, keep_default_na=False)
     logger.info("读取样品 CSV：%d 行", len(df))
 
     sample_id_to_pk: dict[str, int] = {}
@@ -168,18 +169,30 @@ def import_samples(
             except (ValueError, TypeError):
                 return None
 
+        dates = import_date_fields(row)
+        year = _int("estimated_year")
+        if dates["date_basis"] in ("Calendar chronology", "Calibrated BP", "Archaeological chronology") and dates["estimated_year_bp"] is not None:
+            year = 1950 - dates["estimated_year_bp"]
+        coordinates = {}
+        for key, limit in (("latitude", 90), ("longitude", 180)):
+            value = _float(key)
+            if _str(key) and (value is None or not -limit <= value <= limit):
+                raise ValueError(f"{sid}: invalid {key}")
+            coordinates[key] = value
         sample = Sample(
+            **dates, **coordinates,
+            dynasty_bp=_str("dynasty_bp") or _str("dynasty(BP)"),
+            data_availability=_str("data_availability"),
+            source_url=_str("source_url") or _str("link"),
             sample_id=sid,
             province=_str("province"),
             region=_str("region"),
             dynasty=_str("dynasty"),
             period=_str("period"),
-            estimated_year=_int("estimated_year"),
+            estimated_year=year,
             sex=_str("sex"),
             subsistence_pattern=_str("subsistence_pattern"),
             site_name=_str("site_name"),
-            latitude=_float("latitude"),
-            longitude=_float("longitude"),
             source=_str("source"),
         )
         db.add(sample)

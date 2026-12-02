@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, inspect
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND))
 from app.schema_version import (  # noqa: E402
-    SCHEMA_HEAD, VERSION_TABLE, baseline_statements, expected_schema,
+    BASELINE, SCHEMA_HEAD, VERSION_TABLE, baseline_statements, expected_schema,
     require_current_schema, validate_schema,
 )
 from app.sqlite_backup import backup  # noqa: E402
@@ -60,10 +60,18 @@ def upgrade_copy(connection):
         return "empty_to_baseline"
     if VERSION_TABLE in tables:
         # Unknown/future revisions and drift are never blindly stamped over.
+        revisions = connection.exec_driver_sql("SELECT version_num FROM alembic_version").all()
+        if revisions == [(BASELINE,)]:
+            validate_schema(connection, revision=BASELINE)
+            command.upgrade(cfg, "head")
+            return "upgraded_sample_dates"
         require_current_schema(connection)
         command.upgrade(cfg, "head")
         return "already_current"
-    legacy = validate_schema(connection, allow_legacy=True)
+    # Development databases may already have the current, unversioned ORM schema.
+    columns = {column["name"] for column in inspect(connection).get_columns("samples")} if "samples" in tables else set()
+    revision = SCHEMA_HEAD if "estimated_year_bp" in columns else BASELINE
+    legacy = validate_schema(connection, allow_legacy=True, revision=revision)
     if legacy["missing_field_mapping"]:
         connection.exec_driver_sql("ALTER TABLE data_import_jobs ADD COLUMN field_mapping TEXT")
     missing = set(expected_schema()) - tables - {VERSION_TABLE}
@@ -73,8 +81,9 @@ def upgrade_copy(connection):
         if (table and table[1] in missing) or (index and index[1] in missing):
             connection.exec_driver_sql(statement)
     # Inspect every present table before stamping, including keys and indexes.
-    validate_schema(connection, allow_legacy=True)
-    command.stamp(cfg, SCHEMA_HEAD)
+    validate_schema(connection, allow_legacy=True, revision=revision)
+    command.stamp(cfg, revision)
+    command.upgrade(cfg, "head")
     return "verified_legacy_adoption"
 
 

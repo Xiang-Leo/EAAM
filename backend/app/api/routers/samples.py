@@ -11,6 +11,12 @@ backend/app/api/routers/samples.py
 
 from __future__ import annotations
 
+import csv
+import io
+
+from fastapi.responses import Response
+from app.models import Sample
+from app.schemas.sample import SampleBase
 from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -69,6 +75,18 @@ def list_samples(
 # ---------------------------------------------------------------------------
 # 2. GET /api/samples/{sample_id}
 # ---------------------------------------------------------------------------
+
+@router.get("/export", summary="Export sample metadata with BP dates and coordinate units")
+def export_samples(db: Session = Depends(get_db)):
+    stream = io.StringIO()
+    fields = list(SampleBase.model_fields)
+    writer = csv.DictWriter(stream, fieldnames=fields)
+    writer.writeheader()
+    for sample in db.query(Sample).order_by(Sample.sample_id):
+        writer.writerow({key: getattr(sample, key) for key in fields})
+    return Response(stream.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="eaam-samples.csv"'})
+
 
 @router.get(
     "/{sample_id}",

@@ -41,8 +41,16 @@ def smoke(database):
         assert set(facets['sex']) == {'male', 'female', 'unknown'}
         samples = get('/api/samples', limit=500).json()['items']
         assert len(samples) == 118
-        conflicts = [s['sample_id'] for s in samples if s['estimated_year'] is None]
-        assert set(conflicts) == {'HN_WestZhou_2', 'HN_WestZhou_3'}
+        if summary['dataset']['policies'].get('version') == 'metadata-20261130-v1':
+            assert sum(s['estimated_year_bp'] is not None for s in samples) == 117
+            assert sum(s['error_bp'] is not None for s in samples) == 9
+            assert sum(s['older_bp'] is not None and s['younger_bp'] is not None for s in samples) == 108
+            assert get('/api/samples/SD_LateNeolithiAge_1').json()['estimated_year_bp'] is None
+            assert get('/api/samples/GS_WestZhou_1').json()['estimated_year_bp'] == 2886
+            assert len(list(csv.DictReader(io.StringIO(get('/api/samples/export').text)))) == 118
+        else:
+            conflicts = [s['sample_id'] for s in samples if s['estimated_year'] is None]
+            assert set(conflicts) == {'HN_WestZhou_2', 'HN_WestZhou_3'}
         duplicate = get('/api/samples/SD_Han_13').json()
         assert duplicate['sex'] == 'female' and len(duplicate['evidence']['sheet1']) == 2
         assert get('/api/samples', sex='female').json()['total'] == 40

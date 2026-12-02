@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 
 from app.base import Base
 import app.models  # noqa: F401
-from app.schema_version import SCHEMA_HEAD, require_current_schema, validate_schema
+from app.schema_version import baseline_statements, SCHEMA_HEAD, require_current_schema, validate_schema
 from app.sqlite_backup import backup
 from scripts import stage_schema_migration as migration
 from scripts.check_schema import check
@@ -29,7 +29,14 @@ def legacy(path, kind=13, missing_mapping=False):
     tables = [t for t in Base.metadata.sorted_tables
               if (kind != 3 and t.name not in omitted)
               or (kind == 3 and t.name in {"samples", "taxa", "taxonomy_abundance"})]
-    Base.metadata.create_all(engine, tables=tables)
+    included = {t.name for t in tables}
+    # Legacy fixtures reproduce the frozen pre-dating schema.
+    with engine.begin() as connection:
+        import re
+        for statement in baseline_statements():
+            match = re.match(r"CREATE TABLE (\w+)|CREATE (?:UNIQUE )?INDEX \w+ ON (\w+)", statement)
+            if match and (match[1] or match[2]) in included:
+                connection.exec_driver_sql(statement)
     with engine.begin() as connection:
         connection.exec_driver_sql("INSERT INTO samples (id,sample_id) VALUES (1,'KEEP')")
         if kind != 3:
@@ -48,7 +55,7 @@ def legacy(path, kind=13, missing_mapping=False):
     engine.dispose()
 
 
-def test_frozen_baseline_matches_current_orm():
+def test_current_revision_matches_current_orm():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with engine.connect() as connection:

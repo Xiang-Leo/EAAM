@@ -1,0 +1,9 @@
+ALTER TABLE samples ADD COLUMN dynasty_bp TEXT;
+ALTER TABLE samples ADD COLUMN date_raw TEXT;
+ALTER TABLE samples ADD COLUMN date_basis TEXT;
+ALTER TABLE samples ADD COLUMN estimated_year_bp INTEGER;
+ALTER TABLE samples ADD COLUMN older_bp INTEGER;
+ALTER TABLE samples ADD COLUMN younger_bp INTEGER;
+ALTER TABLE samples ADD COLUMN error_bp INTEGER;
+ALTER TABLE samples ADD COLUMN source_url TEXT;
+ALTER TABLE samples ADD COLUMN data_availability TEXT;

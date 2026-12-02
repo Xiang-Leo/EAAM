@@ -103,7 +103,7 @@ def smoke(image):
                                        "--source", "/test/migrated/ancient_calculus.db",
                                        "--destination", "/test/restore/ancient_calculus.db"))
             assert before["logical_sha256"] == restored["logical_sha256"]
-            assert before["schema_revisions"] == ["20260828_01"]
+            assert before["schema_revisions"] == ["20261202_01"]
             assert_ready(root / "restore")
             print("PASS: missing/legacy rejection, migration, readiness, recreate, verified restore")
         finally:

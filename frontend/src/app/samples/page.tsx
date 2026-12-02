@@ -43,7 +43,7 @@ function SampleRow({ sample }: { sample: Sample }) {
       <td className="px-4 py-3 text-sm">{sample.region ?? '—'}</td>
       <td className="px-4 py-3 text-sm">{sample.sex ?? '—'}</td>
       <td className="px-4 py-3 text-sm">{sample.subsistence_pattern ?? '—'}</td>
-      <td className="px-4 py-3 text-sm text-right">{sample.evidence?.date_status === 'conflict_excluded' ? 'Date conflict' : sample.estimated_year ?? '—'}</td>
+      <td className="px-4 py-3 text-sm text-right">{sample.estimated_year_bp == null ? '—' : sample.error_bp == null ? sample.estimated_year_bp : `${sample.estimated_year_bp} ± ${sample.error_bp}`}</td>
     </tr>
   );
 }
@@ -108,6 +108,7 @@ export default function SamplesPage() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Samples</h1>
         <p className="text-sm text-gray-500 mt-1">Browse and filter all samples in the database</p>
+        <a href="/api/samples/export" className="text-sm text-indigo-700 underline">Download sample metadata (CSV)</a>
       </div>
 
       {/* Filters Form */}
@@ -171,7 +172,7 @@ export default function SamplesPage() {
                   {['Sample ID', 'Dynasty', 'Province', 'Region', 'Sex', 'Subsistence'].map((h) => (
                     <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
                   ))}
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide text-right">Est. Year</th>
+                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide text-right">Estimate (BP)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">

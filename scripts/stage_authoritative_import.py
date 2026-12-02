@@ -100,8 +100,18 @@ def verify_data(connection, root):
     if set(samples) != {row['sample_id'] for row in source['Sheet2']}:
         raise ValueError('Stored sample IDs differ from Sheet2')
     expected_taxa, expected_rows = set(), 0
+    from update_sample_metadata import FINGERPRINT, normalized
+    november = sha256(root / 'metadata.xlsx') == FINGERPRINT
     for row in source['Sheet2']:
-        values, evidence = normalized_sample(row, refs[row['sample_id']])
+        if november:
+            references = refs[row['sample_id']]
+            values, flags = normalized(row, references)
+            values.update({key: str(row[key]).strip() for key in (
+                'sample_id', 'province', 'region', 'dynasty', 'period', 'sex', 'subsistence_pattern', 'site_name')})
+            evidence = {'estimated_year_raw': row['estimated_year'], 'flags': flags, 'sheet1': references,
+                        'sheet2': row, 'date_status': 'individual_date_unverified' if values['estimated_year_bp'] is None else 'bp_estimate'}
+        else:
+            values, evidence = normalized_sample(row, refs[row['sample_id']])
         columns = list(values)
         stored = connection.execute('SELECT ' + ','.join(columns) + ' FROM samples WHERE id=?', (samples[row['sample_id']],)).fetchone()
         if tuple(values.values()) != stored:

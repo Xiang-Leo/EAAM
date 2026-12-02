@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import String, Integer, Float, UniqueConstraint
+from sqlalchemy import Text, String, Integer, Float, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base
@@ -56,6 +56,16 @@ class Sample(Base):
 
     # ---- 数据来源 ----------------------------------------------------------
     source: Mapped[Optional[str]] = mapped_column(String(256))
+
+    dynasty_bp: Mapped[Optional[str]] = mapped_column(Text)
+    date_raw: Mapped[Optional[str]] = mapped_column(Text)
+    date_basis: Mapped[Optional[str]] = mapped_column(Text)
+    estimated_year_bp: Mapped[Optional[int]] = mapped_column(Integer)
+    older_bp: Mapped[Optional[int]] = mapped_column(Integer)
+    younger_bp: Mapped[Optional[int]] = mapped_column(Integer)
+    error_bp: Mapped[Optional[int]] = mapped_column(Integer)
+    source_url: Mapped[Optional[str]] = mapped_column(Text)
+    data_availability: Mapped[Optional[str]] = mapped_column(Text)
 
     # ---- 关系 --------------------------------------------------------------
     evidence: Mapped[Optional["SampleEvidence"]] = relationship(

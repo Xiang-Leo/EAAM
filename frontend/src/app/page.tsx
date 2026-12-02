@@ -22,7 +22,18 @@ function lonLatToWorld(lon: number, lat: number, zoom: number) {
   };
 }
 
-function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_locations'] }) {
+function SamplingTileMap({ locations, total }: { locations: SummaryResponse['sample_locations']; total: number }) {
+  const grouped = new Map<string, { latitude: number; longitude: number; names: Set<string>; count: number; estimated: number }>();
+  for (const site of locations) {
+    const key = [site.latitude, site.longitude].join(',');
+    const point = grouped.get(key) ?? { latitude: site.latitude, longitude: site.longitude, names: new Set<string>(), count: 0, estimated: 0 };
+    point.names.add(site.site_name || site.province || site.region || 'Unknown');
+    point.count += site.count;
+    if (site.estimated) point.estimated += site.count;
+    grouped.set(key, point);
+  }
+  const mapped = locations.reduce((sum, site) => sum + site.count, 0);
+  const estimated = locations.reduce((sum, site) => sum + (site.estimated ? site.count : 0), 0);
   const center = lonLatToWorld(MAP_CENTER.lon, MAP_CENTER.lat, MAP_ZOOM);
   const topLeft = { x: center.x - MAP_WIDTH / 2, y: center.y - MAP_HEIGHT / 2 };
   const startX = Math.floor(topLeft.x / TILE_SIZE);
@@ -46,7 +57,7 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
     }
   }
 
-  const points = locations
+  const points = Array.from(grouped.values())
     .map((site) => {
       const longitude = Number(site.longitude);
       const latitude = Number(site.latitude);
@@ -66,34 +77,36 @@ function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_loc
     <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
       <div className="mb-4">
         <h2 className="text-base font-semibold text-gray-700">Sampling Map</h2>
-        <p className="text-xs text-gray-500 mt-1">Metadata coordinates scaled by sample count. Coordinate precision is unverified; points are not guaranteed excavation locations.</p>
+        <p className="text-xs text-gray-500 mt-1">{mapped - estimated} samples with reported coordinates · {estimated} estimated from region or province · {total - mapped} without a location. Marker size shows sample count.</p>
       </div>
-      <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-gray-100" style={{ height: MAP_HEIGHT }}>
+      <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-gray-100" style={{ aspectRatio: `${MAP_WIDTH} / ${MAP_HEIGHT}` }}>
         {tiles.map((tile) => (
           <img
             key={tile.key}
             src={tile.src}
             alt=""
-            className="absolute h-64 w-64 select-none"
-            style={{ left: tile.left, top: tile.top }}
+            className="absolute max-w-none select-none"
+            style={{ left: `${tile.left / MAP_WIDTH * 100}%`, top: `${tile.top / MAP_HEIGHT * 100}%`, width: `${TILE_SIZE / MAP_WIDTH * 100}%`, height: `${TILE_SIZE / MAP_HEIGHT * 100}%` }}
             draggable={false}
           />
         ))}
-        {points.map((site, index) => (
+        {points.map((site) => (
           <div
-            key={`${site.longitude}-${site.latitude}-${site.province}-${site.dynasty}-${index}`}
+            key={`${site.longitude}-${site.latitude}`}
+            tabIndex={0}
+            aria-label={`${[...site.names].join(', ')}, ${site.count} samples`}
             className="group absolute -translate-x-1/2 -translate-y-1/2"
-            style={{ left: site.left, top: site.top }}
+            style={{ left: `${site.left / MAP_WIDTH * 100}%`, top: `${site.top / MAP_HEIGHT * 100}%` }}
           >
             <div
-              className="rounded-full border-2 border-white bg-teal-600/80 shadow"
+              className={`rounded-full border-2 border-white shadow ${site.estimated ? 'bg-amber-500' : 'bg-teal-600/80'}`}
               style={{ width: site.size, height: site.size }}
             />
-            <div className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 hidden min-w-44 -translate-x-1/2 rounded-md bg-white px-3 py-2 text-xs shadow-lg ring-1 ring-gray-200 group-hover:block">
-              <div className="font-medium text-gray-900">{site.province || 'Unknown'} · {site.dynasty || 'Unknown'}</div>
-              <div className="text-gray-500">Region: {site.region || 'Unknown'}</div>
+            <div className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 hidden min-w-44 -translate-x-1/2 rounded-md bg-white px-3 py-2 text-xs shadow-lg ring-1 ring-gray-200 group-hover:block group-focus:block">
+              <div className="font-medium text-gray-900">{[...site.names].join(', ')}</div>
+              <div className="text-gray-500">{site.latitude.toFixed(4)}°, {site.longitude.toFixed(4)}°</div>
               <div className="text-gray-500">Samples: {site.count}</div>
-              {site.estimated && <div className="text-amber-600">Approximate province/region point</div>}
+              {site.estimated > 0 && <div className="text-amber-600">{site.estimated} estimated from province/region</div>}
             </div>
           </div>
         ))}
@@ -232,7 +245,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <SamplingTileMap locations={data.sample_locations} />
+          <SamplingTileMap locations={data.sample_locations} total={data.sample_count} />
 
           {/* Quick links */}
           <section aria-labelledby="explore-heading">

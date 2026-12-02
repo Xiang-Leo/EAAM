@@ -111,6 +111,12 @@ def _apply_lightweight_sqlite_migrations() -> None:
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).fetchall()
         }
+        if "samples" in table_names:
+            from .schema_version import date_statements
+            columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(samples)")}
+            for statement in date_statements():
+                if statement.split()[5] not in columns:
+                    conn.exec_driver_sql(statement)
         if "data_import_jobs" in table_names:
             columns = {
                 row[1]

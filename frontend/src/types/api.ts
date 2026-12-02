@@ -19,6 +19,15 @@ export interface Sample {
   latitude: number | null;
   longitude: number | null;
   source: string | null;
+  dynasty_bp: string | null;
+  date_raw: string | null;
+  date_basis: string | null;
+  estimated_year_bp: number | null;
+  older_bp: number | null;
+  younger_bp: number | null;
+  error_bp: number | null;
+  source_url: string | null;
+  data_availability: string | null;
   evidence: SampleEvidence | null;
 }
 
@@ -163,6 +172,7 @@ export interface SampleLocation {
   dynasty: string | null;
   count: number;
   estimated?: boolean;
+  site_name?: string | null;
 }
 
 export interface SummaryResponse {

@@ -74,18 +74,22 @@ PROVINCE_COORDINATES = {
 
 def _fallback_coordinates(province: str | None, region: str | None) -> tuple[float, float] | None:
     if province:
-        match = PROVINCE_COORDINATES.get(province.strip())
+        name = province.strip()
+        if name.lower().endswith(" province"):
+            name = name[:-9].strip()
+        match = PROVINCE_COORDINATES.get(name) or PROVINCE_COORDINATES.get(name.title())
         if match:
             return match
     if region:
-        match = REGION_COORDINATES.get(region.strip()) or PROVINCE_COORDINATES.get(region.strip())
+        label = region.strip().removesuffix("地区")
+        match = REGION_COORDINATES.get(label) or PROVINCE_COORDINATES.get(label)
         if match:
             return match
     return None
 
 
 def _build_sample_locations(samples: list[Sample]) -> list[dict]:
-    grouped: dict[tuple[float, float, str | None, str | None, str | None, bool], int] = {}
+    grouped: dict[tuple[float, float, str | None, str | None, str | None, bool, str | None], int] = {}
     for sample in samples:
         estimated = False
         if sample.latitude is not None and sample.longitude is not None:
@@ -99,7 +103,7 @@ def _build_sample_locations(samples: list[Sample]) -> list[dict]:
                 continue
             latitude, longitude = fallback
             estimated = True
-        key = (round(latitude, 5), round(longitude, 5), sample.province, sample.region, sample.dynasty, estimated)
+        key = (round(latitude, 5), round(longitude, 5), sample.province, sample.region, sample.dynasty, estimated, sample.site_name)
         grouped[key] = grouped.get(key, 0) + 1
 
     return [
@@ -111,8 +115,9 @@ def _build_sample_locations(samples: list[Sample]) -> list[dict]:
             "dynasty": dynasty,
             "count": count,
             "estimated": estimated,
+            "site_name": site_name,
         }
-        for (lat, lon, province, region, dynasty, estimated), count in sorted(
+        for (lat, lon, province, region, dynasty, estimated, site_name), count in sorted(
             grouped.items(),
             key=lambda item: item[1],
             reverse=True,
