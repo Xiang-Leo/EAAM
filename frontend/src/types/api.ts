@@ -195,6 +195,8 @@ export interface SummaryResponse {
   abundance_count: number;
   dynasty_count: number;
   province_count: number;
+  estimated_year_bp_distribution: { estimated_year_bp: number; count: number }[];
+  missing_estimated_year_bp_count: number;
   dynasty_distribution: GroupCount[];
   province_distribution: GroupCount[];
   rank_distribution: RankCount[];

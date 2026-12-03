@@ -39,23 +39,22 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const getBarChartOption = (title: string, dataArray: { group: string; count: number }[]) => {
-    const sortedData = [...dataArray].sort((a, b) => b.count - a.count);
+  const getBarChartOption = (title: string, groups: { group: string; count: number }[], labelAngle = 30) => {
     return {
       title: { text: title, textStyle: { fontSize: 14, color: '#374151' } },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
       grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
       xAxis: {
         type: 'category',
-        data: sortedData.map(d => d.group),
-        axisLabel: { rotate: 30, interval: 0, textStyle: { fontSize: 11 } }
+        data: groups.map(d => d.group),
+        axisLabel: { rotate: labelAngle, interval: 0, textStyle: { fontSize: 11 } }
       },
       yAxis: { type: 'value', name: 'Samples' },
       series: [
         {
           name: 'Samples',
           type: 'bar',
-          data: sortedData.map(d => d.count),
+          data: groups.map(d => d.count),
           itemStyle: { color: '#6366f1', borderRadius: [4, 4, 0, 0] },
           label: { show: true, position: 'top', color: '#6b7280', fontSize: 10 }
         }
@@ -116,12 +115,30 @@ export default function DashboardPage() {
 
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-              <ReactECharts 
-                option={getBarChartOption('Samples by Dynasty', data.dynasty_distribution)} 
-                style={{ height: 320 }} 
-              />
-            </div>
+            <section aria-labelledby="bp-chart-title" className="min-w-0 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+              <h2 id="bp-chart-title" className="text-sm font-semibold text-gray-700">Samples by Estimated Year BP</h2>
+              <p className="mt-1 text-xs text-gray-600">
+                Older to younger · {data.sample_count - data.missing_estimated_year_bp_count} dated · {data.missing_estimated_year_bp_count} without a BP estimate
+              </p>
+              {data.estimated_year_bp_distribution.length > 0 ? (
+                <>
+                  <div className="overflow-x-auto" role="region" aria-label="Sample counts by BP value" tabIndex={0}>
+                    <div style={{ minWidth: data.estimated_year_bp_distribution.length * 21 }}>
+                      <ReactECharts option={getBarChartOption('', data.estimated_year_bp_distribution.map(row => ({
+                        group: String(row.estimated_year_bp), count: row.count,
+                      })), 55)} style={{ height: 280 }} opts={{ renderer: 'svg' }} />
+                    </div>
+                  </div>
+                  <table className="sr-only">
+                    <caption>Sample counts by estimated year BP</caption>
+                    <thead><tr><th>Estimated year BP</th><th>Samples</th></tr></thead>
+                    <tbody>{data.estimated_year_bp_distribution.map(row => (
+                      <tr key={row.estimated_year_bp}><td>{row.estimated_year_bp}</td><td>{row.count}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </>
+              ) : <p className="mt-4 text-sm text-gray-600">No BP estimates available.</p>}
+            </section>
             <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
               <ReactECharts 
                 option={getBarChartOption('Samples by Province', data.province_distribution)} 

@@ -106,11 +106,30 @@ def test_get_summary():
     assert data["sample_count"] == 2
     assert data["taxon_count"] == 2
     assert data["abundance_count"] == 2
+    assert data["estimated_year_bp_distribution"] == []
+    assert data["missing_estimated_year_bp_count"] == 2
     
     # 校验朝代分布是否正确统计
     dynasty_dist = {d["group"]: d["count"] for d in data["dynasty_distribution"]}
     assert dynasty_dist.get("Tang") == 1
     assert dynasty_dist.get("Han") == 1
+
+
+def test_summary_groups_numeric_bp_from_oldest_and_counts_missing_separately():
+    with TestingSessionLocal() as db:
+        db.add_all([
+            Sample(sample_id="Early", dynasty="A", estimated_year_bp=1000),
+            Sample(sample_id="Late1", dynasty="A", estimated_year_bp=90),
+            Sample(sample_id="Late2", dynasty="B", estimated_year_bp=90),
+            Sample(sample_id="Present", estimated_year_bp=0),
+        ])
+        db.commit()
+    summary = client.get("/api/summary").json()
+    assert summary["estimated_year_bp_distribution"] == [
+        {"estimated_year_bp": 1000, "count": 1}, {"estimated_year_bp": 90, "count": 2},
+        {"estimated_year_bp": 0, "count": 1},
+    ]
+    assert summary["missing_estimated_year_bp_count"] == 2
 
 
 def test_get_samples():

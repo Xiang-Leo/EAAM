@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Sample, Taxon, TaxonomyAbundance, DatasetRelease
+from collections import Counter
 import math
 
 router = APIRouter()
@@ -162,6 +163,8 @@ def get_summary(db: Session = Depends(get_db)):
 
     # ---- 采样点位：优先使用样品经纬度，缺失时按省份/地区中心点展示 ----------
     samples_for_map = db.query(Sample).all()
+    bp_counts = Counter(s.estimated_year_bp for s in samples_for_map)
+    missing_bp_count = bp_counts.pop(None, 0)
 
     # ---- rank 分布（各层级 taxon 数量）--------------------------------------
     rank_dist = (
@@ -184,6 +187,11 @@ def get_summary(db: Session = Depends(get_db)):
         "abundance_count": n_abundance,
         "dynasty_count":   len(dynasty_dist),
         "province_count":  len(province_dist),
+        "estimated_year_bp_distribution": [
+            {"estimated_year_bp": year, "count": bp_counts[year]}
+            for year in sorted(bp_counts, reverse=True)
+        ],
+        "missing_estimated_year_bp_count": missing_bp_count,
         "dynasty_distribution": [
             {"group": d, "count": c} for d, c in dynasty_dist
         ],
