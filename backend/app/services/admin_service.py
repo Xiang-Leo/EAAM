@@ -26,6 +26,7 @@ import pandas as pd
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.sample_dates import import_date_fields
 from app.config import get_settings
 from app.sqlite_backup import backup as verified_sqlite_backup
 from app.models import (
@@ -562,6 +563,8 @@ SAMPLE_COLUMN_ALIASES = {
     "latitude": ["latitude", "Latitude", "lat", "Lat", "LAT", "y", "Y", "纬度"],
     "longitude": ["longitude", "Longitude", "longitude", "lon", "Lon", "lng", "Lng", "long", "Long", "LONG", "x", "X", "经度"],
     "source": ["source", "Source", "reference", "Reference", "citation", "Citation", "来源"],
+    "dynasty_bp": ["dynasty_bp", "dynasty(BP)"],
+    "estimated_year_bp": ["estimated_year_bp", "estimated_year_BP(~1950)"],
     "source_url": ["source_url", "SourceURL", "url", "URL", "link", "Link", "链接"],
 }
 
@@ -630,13 +633,29 @@ def _upsert_samples(db: Session, path: Path, mapping: dict | None = None) -> tup
         sample.region = text("region")
         sample.dynasty = text("dynasty")
         sample.period = text("period")
-        sample.estimated_year = integer("estimated_year")
+        if {"estimated_year", "date_raw", "estimated_year_bp"} & set(row.index):
+            try:
+                dates = import_date_fields(row)
+            except ValueError as exc:
+                errors.append(f"{sid}: {exc}")
+                continue
+            for key, value in dates.items():
+                setattr(sample, key, value)
+            if "estimated_year_bp" in row or "date_raw" in row:
+                # A separately supplied CE year is meaningful only in the normalized export.
+                sample.estimated_year = integer("estimated_year") if "date_raw" in row else None
+                if dates["date_basis"] in ("Calendar chronology", "Calibrated BP", "Archaeological chronology") and dates["estimated_year_bp"] is not None:
+                    sample.estimated_year = 1950 - dates["estimated_year_bp"]
+            else:
+                sample.estimated_year = integer("estimated_year")
         sample.sex = text("sex")
         sample.subsistence_pattern = text("subsistence_pattern")
         sample.site_name = text("site_name")
         sample.latitude = number("latitude")
         sample.longitude = number("longitude")
-        sample.source = text("source_url") or text("source")
+        for key in ("source", "source_url", "data_availability", "dynasty_bp"):
+            if key in row:
+                setattr(sample, key, text(key))
         inserted_or_updated += 1
 
     if errors:

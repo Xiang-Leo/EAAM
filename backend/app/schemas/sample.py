@@ -29,6 +29,15 @@ class SampleBase(BaseModel):
     latitude:            Optional[float]= Field(None,  description="纬度")
     longitude:           Optional[float]= Field(None,  description="经度")
     source:              Optional[str]  = Field(None,  description="数据来源描述")
+    dynasty_bp: str | None = None
+    date_raw: str | None = None
+    date_basis: str | None = None
+    estimated_year_bp: int | None = None
+    older_bp: int | None = None
+    younger_bp: int | None = None
+    error_bp: int | None = None
+    source_url: str | None = None
+    data_availability: str | None = None
 
 
 # ---------------------------------------------------------------------------

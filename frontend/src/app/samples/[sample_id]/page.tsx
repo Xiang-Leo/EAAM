@@ -147,15 +147,22 @@ export default function SampleDetailPage() {
           <div className="space-y-1">
             <MetaRow label="Dynasty"        value={sample.dynasty} />
             <MetaRow label="Period"         value={sample.period} />
-            <MetaRow label="Estimated Year" value={sample.estimated_year} />
-            {sample.evidence && <MetaRow label="Original Date" value={sample.evidence.estimated_year_raw} />}
+            <MetaRow label="Dynasty / context (BP)" value={sample.dynasty_bp} />
+            <MetaRow label="Sample date" value={sample.date_raw} />
+            <MetaRow label="Estimate (BP, 1950)" value={sample.estimated_year_bp} />
+            <MetaRow label="Range (BP)" value={sample.older_bp != null && sample.younger_bp != null ? `${sample.older_bp}–${sample.younger_bp}` : null} />
+            <MetaRow label="Uncertainty (± years)" value={sample.error_bp} />
+            <MetaRow label="Dating basis" value={sample.date_basis} />
+            <MetaRow label="Calendar estimate" value={sample.estimated_year == null ? null : `${Math.abs(sample.estimated_year)} ${sample.estimated_year < 0 ? 'BCE' : 'CE'}`} />
             <MetaRow label="Province"       value={sample.province} />
             <MetaRow label="Region"         value={sample.region} />
             <MetaRow label="Site"           value={sample.site_name} />
             <MetaRow label="Lat / Lon"      value={sample.latitude != null ? `${sample.latitude.toFixed(4)}, ${sample.longitude?.toFixed(4)}` : null} />
             <MetaRow label="Sex"            value={sample.sex} />
             <MetaRow label="Subsistence"    value={sample.subsistence_pattern} />
-            <MetaRow label="Source"         value={sample.source} />
+            <MetaRow label="Source / material" value={sample.source} />
+            <MetaRow label="Data accession" value={sample.data_availability} />
+            {sample.source_url && /^https?:\/\//i.test(sample.source_url) && <a href={sample.source_url} className="text-sm text-indigo-700 underline">Source link</a>}
           </div>
         </div>
 
@@ -166,7 +173,8 @@ export default function SampleDetailPage() {
             <section className="rounded-xl border border-teal-200 bg-teal-50 p-5 text-sm text-teal-950 space-y-3">
               <h2 className="font-semibold">Source evidence & quality</h2>
               <p>Fragments: {sample.evidence.total_fragments.toLocaleString()} · Classified: {(100 * sample.evidence.classified_fragments / sample.evidence.total_fragments).toFixed(3)}%</p>
-              <p>Coordinates were swapped as confirmed; location precision has not been verified. BP years use 1950 − BP for display, not radiocarbon calibration.</p>
+              <p>Coordinates follow the reviewed workbook mapping. Location precision is unverified. BP estimates use 1950 as the reference year.</p>
+              {sample.evidence.date_status === 'individual_date_unverified' && <p className="font-semibold">M224 has no verified individual date. The two site reference dates belong to M17 and M55.</p>}
               {sample.evidence.date_status === 'conflict_excluded' && <p className="font-semibold text-amber-900">Date conflict: original BP value disagrees with the archaeological description. Excluded from normalized time statistics.</p>}
               {sample.evidence.flags.includes('duplicate_sheet1_reference_sheet2_primary') && <p className="font-semibold text-amber-900">Duplicate Sheet1 ID with conflicting labels/sex. Sheet2 is primary; both original records are preserved below.</p>}
               <details>

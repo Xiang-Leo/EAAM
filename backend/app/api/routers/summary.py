@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Sample, Taxon, TaxonomyAbundance, DatasetRelease
+from collections import Counter
 import math
 
 router = APIRouter()
@@ -74,18 +75,22 @@ PROVINCE_COORDINATES = {
 
 def _fallback_coordinates(province: str | None, region: str | None) -> tuple[float, float] | None:
     if province:
-        match = PROVINCE_COORDINATES.get(province.strip())
+        name = province.strip()
+        if name.lower().endswith(" province"):
+            name = name[:-9].strip()
+        match = PROVINCE_COORDINATES.get(name) or PROVINCE_COORDINATES.get(name.title())
         if match:
             return match
     if region:
-        match = REGION_COORDINATES.get(region.strip()) or PROVINCE_COORDINATES.get(region.strip())
+        label = region.strip().removesuffix("地区")
+        match = REGION_COORDINATES.get(label) or PROVINCE_COORDINATES.get(label)
         if match:
             return match
     return None
 
 
 def _build_sample_locations(samples: list[Sample]) -> list[dict]:
-    grouped: dict[tuple[float, float, str | None, str | None, str | None, bool], int] = {}
+    grouped: dict[tuple[float, float, str | None, str | None, str | None, bool, str | None], int] = {}
     for sample in samples:
         estimated = False
         if sample.latitude is not None and sample.longitude is not None:
@@ -99,7 +104,7 @@ def _build_sample_locations(samples: list[Sample]) -> list[dict]:
                 continue
             latitude, longitude = fallback
             estimated = True
-        key = (round(latitude, 5), round(longitude, 5), sample.province, sample.region, sample.dynasty, estimated)
+        key = (round(latitude, 5), round(longitude, 5), sample.province, sample.region, sample.dynasty, estimated, sample.site_name)
         grouped[key] = grouped.get(key, 0) + 1
 
     return [
@@ -111,8 +116,9 @@ def _build_sample_locations(samples: list[Sample]) -> list[dict]:
             "dynasty": dynasty,
             "count": count,
             "estimated": estimated,
+            "site_name": site_name,
         }
-        for (lat, lon, province, region, dynasty, estimated), count in sorted(
+        for (lat, lon, province, region, dynasty, estimated, site_name), count in sorted(
             grouped.items(),
             key=lambda item: item[1],
             reverse=True,
@@ -157,6 +163,8 @@ def get_summary(db: Session = Depends(get_db)):
 
     # ---- 采样点位：优先使用样品经纬度，缺失时按省份/地区中心点展示 ----------
     samples_for_map = db.query(Sample).all()
+    bp_counts = Counter(s.estimated_year_bp for s in samples_for_map)
+    missing_bp_count = bp_counts.pop(None, 0)
 
     # ---- rank 分布（各层级 taxon 数量）--------------------------------------
     rank_dist = (
@@ -179,6 +187,11 @@ def get_summary(db: Session = Depends(get_db)):
         "abundance_count": n_abundance,
         "dynasty_count":   len(dynasty_dist),
         "province_count":  len(province_dist),
+        "estimated_year_bp_distribution": [
+            {"estimated_year_bp": year, "count": bp_counts[year]}
+            for year in sorted(bp_counts, reverse=True)
+        ],
+        "missing_estimated_year_bp_count": missing_bp_count,
         "dynasty_distribution": [
             {"group": d, "count": c} for d, c in dynasty_dist
         ],

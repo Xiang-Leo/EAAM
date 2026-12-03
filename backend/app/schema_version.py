@@ -6,7 +6,8 @@ import sqlite3
 
 from sqlalchemy import create_engine, inspect
 
-SCHEMA_HEAD = "20260828_01"
+BASELINE = "20260828_01"
+SCHEMA_HEAD = "20261202_01"
 VERSION_TABLE = "alembic_version"
 
 
@@ -22,6 +23,10 @@ def baseline_statements():
             statement = ""
     if statement.strip():
         raise ValueError("Incomplete baseline SQL")
+
+
+def date_statements():
+    return Path(__file__).with_name("schema_v2.sql").read_text().splitlines()
 
 
 def schema_signature(connection):
@@ -75,8 +80,8 @@ def schema_signature(connection):
     return signatures
 
 
-@lru_cache(maxsize=1)
-def expected_schema():
+@lru_cache(maxsize=2)
+def expected_schema(revision=SCHEMA_HEAD):
     reference = create_engine("sqlite://")
     try:
         with reference.begin() as connection:
@@ -85,14 +90,17 @@ def expected_schema():
             connection.exec_driver_sql(
                 "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
             )
+            if revision == SCHEMA_HEAD:
+                for statement in date_statements():
+                    connection.exec_driver_sql(statement)
             return schema_signature(connection)
     finally:
         reference.dispose()
 
 
-def validate_schema(connection, *, allow_legacy=False):
+def validate_schema(connection, *, allow_legacy=False, revision=SCHEMA_HEAD):
     actual = schema_signature(connection)
-    expected = expected_schema()
+    expected = expected_schema(revision)
     business = set(expected) - {VERSION_TABLE}
     tables = set(actual)
     missing_mapping = False

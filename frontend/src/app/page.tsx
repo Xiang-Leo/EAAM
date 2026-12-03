@@ -3,113 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import SamplingMap from '@/components/SamplingMap';
 import { getSummary } from '@/lib/api';
 import type { SummaryResponse } from '@/types/api';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
-const TILE_SIZE = 256;
-const MAP_ZOOM = 4;
-const MAP_WIDTH = 960;
-const MAP_HEIGHT = 420;
-const MAP_CENTER = { lon: 105, lat: 35 };
-
-function lonLatToWorld(lon: number, lat: number, zoom: number) {
-  const scale = TILE_SIZE * 2 ** zoom;
-  const sinLat = Math.sin((lat * Math.PI) / 180);
-  return {
-    x: ((lon + 180) / 360) * scale,
-    y: (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale,
-  };
-}
-
-function SamplingTileMap({ locations }: { locations: SummaryResponse['sample_locations'] }) {
-  const center = lonLatToWorld(MAP_CENTER.lon, MAP_CENTER.lat, MAP_ZOOM);
-  const topLeft = { x: center.x - MAP_WIDTH / 2, y: center.y - MAP_HEIGHT / 2 };
-  const startX = Math.floor(topLeft.x / TILE_SIZE);
-  const endX = Math.floor((topLeft.x + MAP_WIDTH) / TILE_SIZE);
-  const startY = Math.floor(topLeft.y / TILE_SIZE);
-  const endY = Math.floor((topLeft.y + MAP_HEIGHT) / TILE_SIZE);
-  const tileCount = 2 ** MAP_ZOOM;
-  const tiles = [];
-
-  for (let x = startX; x <= endX; x += 1) {
-    for (let y = startY; y <= endY; y += 1) {
-      if (y < 0 || y >= tileCount) continue;
-      const wrappedX = ((x % tileCount) + tileCount) % tileCount;
-      const subdomain = ['a', 'b', 'c'][Math.abs(x + y) % 3];
-      tiles.push({
-        key: `${x}-${y}`,
-        src: `https://${subdomain}.basemaps.cartocdn.com/light_all/${MAP_ZOOM}/${wrappedX}/${y}.png`,
-        left: x * TILE_SIZE - topLeft.x,
-        top: y * TILE_SIZE - topLeft.y,
-      });
-    }
-  }
-
-  const points = locations
-    .map((site) => {
-      const longitude = Number(site.longitude);
-      const latitude = Number(site.latitude);
-      if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(latitude) > 85.051129 || Math.abs(longitude) > 180) return null;
-      const pos = lonLatToWorld(longitude, latitude, MAP_ZOOM);
-      return {
-        ...site,
-        left: pos.x - topLeft.x,
-        top: pos.y - topLeft.y,
-        size: Math.max(10, Math.min(34, 10 + site.count * 3)),
-      };
-    })
-    .filter((site): site is NonNullable<typeof site> => site !== null)
-    .filter((site) => site.left >= -40 && site.left <= MAP_WIDTH + 40 && site.top >= -40 && site.top <= MAP_HEIGHT + 40);
-
-  return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-      <div className="mb-4">
-        <h2 className="text-base font-semibold text-gray-700">Sampling Map</h2>
-        <p className="text-xs text-gray-500 mt-1">Metadata coordinates scaled by sample count. Coordinate precision is unverified; points are not guaranteed excavation locations.</p>
-      </div>
-      <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-gray-100" style={{ height: MAP_HEIGHT }}>
-        {tiles.map((tile) => (
-          <img
-            key={tile.key}
-            src={tile.src}
-            alt=""
-            className="absolute h-64 w-64 select-none"
-            style={{ left: tile.left, top: tile.top }}
-            draggable={false}
-          />
-        ))}
-        {points.map((site, index) => (
-          <div
-            key={`${site.longitude}-${site.latitude}-${site.province}-${site.dynasty}-${index}`}
-            className="group absolute -translate-x-1/2 -translate-y-1/2"
-            style={{ left: site.left, top: site.top }}
-          >
-            <div
-              className="rounded-full border-2 border-white bg-teal-600/80 shadow"
-              style={{ width: site.size, height: site.size }}
-            />
-            <div className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 hidden min-w-44 -translate-x-1/2 rounded-md bg-white px-3 py-2 text-xs shadow-lg ring-1 ring-gray-200 group-hover:block">
-              <div className="font-medium text-gray-900">{site.province || 'Unknown'} · {site.dynasty || 'Unknown'}</div>
-              <div className="text-gray-500">Region: {site.region || 'Unknown'}</div>
-              <div className="text-gray-500">Samples: {site.count}</div>
-              {site.estimated && <div className="text-amber-600">Approximate province/region point</div>}
-            </div>
-          </div>
-        ))}
-        {points.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/70 px-6 text-center text-sm text-gray-600">
-            No sampling coordinates are available yet. Upload metadata with latitude/longitude, or at least province/region names.
-          </div>
-        )}
-        <div className="absolute bottom-2 right-2 rounded bg-white/90 px-2 py-1 text-[10px] text-gray-500 shadow-sm">
-          Tiles © CARTO © OpenStreetMap contributors
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function StatCard({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 xl:p-6 flex flex-col gap-1 shadow-sm transition-shadow hover:shadow-md">
@@ -141,23 +39,22 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const getBarChartOption = (title: string, dataArray: { group: string; count: number }[]) => {
-    const sortedData = [...dataArray].sort((a, b) => b.count - a.count);
+  const getBarChartOption = (title: string, groups: { group: string; count: number }[], labelAngle = 30) => {
     return {
       title: { text: title, textStyle: { fontSize: 14, color: '#374151' } },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
       grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
       xAxis: {
         type: 'category',
-        data: sortedData.map(d => d.group),
-        axisLabel: { rotate: 30, interval: 0, textStyle: { fontSize: 11 } }
+        data: groups.map(d => d.group),
+        axisLabel: { rotate: labelAngle, interval: 0, textStyle: { fontSize: 11 } }
       },
       yAxis: { type: 'value', name: 'Samples' },
       series: [
         {
           name: 'Samples',
           type: 'bar',
-          data: sortedData.map(d => d.count),
+          data: groups.map(d => d.count),
           itemStyle: { color: '#6366f1', borderRadius: [4, 4, 0, 0] },
           label: { show: true, position: 'top', color: '#6b7280', fontSize: 10 }
         }
@@ -218,12 +115,30 @@ export default function DashboardPage() {
 
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-              <ReactECharts 
-                option={getBarChartOption('Samples by Dynasty', data.dynasty_distribution)} 
-                style={{ height: 320 }} 
-              />
-            </div>
+            <section aria-labelledby="bp-chart-title" className="min-w-0 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+              <h2 id="bp-chart-title" className="text-sm font-semibold text-gray-700">Samples by Estimated Year BP</h2>
+              <p className="mt-1 text-xs text-gray-600">
+                Older to younger · {data.sample_count - data.missing_estimated_year_bp_count} dated · {data.missing_estimated_year_bp_count} without a BP estimate
+              </p>
+              {data.estimated_year_bp_distribution.length > 0 ? (
+                <>
+                  <div className="overflow-x-auto" role="region" aria-label="Sample counts by BP value" tabIndex={0}>
+                    <div style={{ minWidth: data.estimated_year_bp_distribution.length * 21 }}>
+                      <ReactECharts option={getBarChartOption('', data.estimated_year_bp_distribution.map(row => ({
+                        group: String(row.estimated_year_bp), count: row.count,
+                      })), 55)} style={{ height: 280 }} opts={{ renderer: 'svg' }} />
+                    </div>
+                  </div>
+                  <table className="sr-only">
+                    <caption>Sample counts by estimated year BP</caption>
+                    <thead><tr><th>Estimated year BP</th><th>Samples</th></tr></thead>
+                    <tbody>{data.estimated_year_bp_distribution.map(row => (
+                      <tr key={row.estimated_year_bp}><td>{row.estimated_year_bp}</td><td>{row.count}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </>
+              ) : <p className="mt-4 text-sm text-gray-600">No BP estimates available.</p>}
+            </section>
             <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
               <ReactECharts 
                 option={getBarChartOption('Samples by Province', data.province_distribution)} 
@@ -232,7 +147,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <SamplingTileMap locations={data.sample_locations} />
+          <SamplingMap locations={data.sample_locations} total={data.sample_count} />
 
           {/* Quick links */}
           <section aria-labelledby="explore-heading">
