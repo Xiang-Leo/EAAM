@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocale } from '@/components/LocaleProvider';
 import { useState, useEffect, useCallback, FormEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -11,6 +12,14 @@ const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
 const RANKS        = ['phylum', 'class', 'order', 'family', 'genus', 'species'];
 const TOP_NS       = [10, 20, 30, 50];
+const PLURAL_RANKS: Record<string, string> = {
+  phylum: 'phyla',
+  class: 'classes',
+  order: 'orders',
+  family: 'families',
+  genus: 'genera',
+  species: 'species',
+};
 
 function FilterSelect({
   label, value, options, onChange,
@@ -20,6 +29,8 @@ function FilterSelect({
   options: (string | number)[];
   onChange: (v: string) => void;
 }) {
+  const { label: localizeValue, t } = useLocale();
+
   return (
     <label className="flex flex-col gap-1 text-xs text-gray-500">
       {label}
@@ -29,7 +40,7 @@ function FilterSelect({
         className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 w-32"
       >
         {options.map((o) => (
-          <option key={o} value={o}>{o || 'All'}</option>
+          <option key={o} value={o}>{o === '' ? t('All') : localizeValue(String(o))}</option>
         ))}
       </select>
     </label>
@@ -37,6 +48,7 @@ function FilterSelect({
 }
 
 export default function TaxaPage() {
+  const { locale, label, t } = useLocale();
   const { options: { dynasty: DYNASTIES, province: PROVINCES, region: REGIONS, sex: SEXES, subsistence_pattern: SUBSISTENCES }, error: facetError } = useSampleFacets();
   const [filters, setFilters] = useState<GetTopTaxaParams>({
     rank: 'genus',
@@ -108,7 +120,7 @@ export default function TaxaPage() {
       axisPointer: { type: 'shadow' },
       formatter: (params: { name: string; value: number }[]) => {
         const p = params[0];
-        return `${p.name}<br/>Mean Abundance: ${(p.value * 100).toFixed(4)}%`;
+        return `${p.name}<br/>${t('Mean Abundance')}: ${(p.value * 100).toFixed(4)}%`;
       },
     },
     grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
@@ -119,7 +131,7 @@ export default function TaxaPage() {
     },
     yAxis: {
       type: 'value',
-      name: 'Mean Rel. Abundance',
+      name: t('Mean Rel. Abundance'),
       axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(1)}%` },
     },
     series: [{
@@ -132,41 +144,41 @@ export default function TaxaPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Top Taxa Explorer</h1>
-        <p className="text-sm text-gray-500 mt-1">Discover the most abundant taxa across filtered sample groups.</p>
+        <h1 className="text-2xl font-bold text-gray-900">{t('Top Taxa Explorer')}</h1>
+        <p className="text-sm text-gray-500 mt-1">{t('Discover the most abundant taxa across filtered sample groups.')}</p>
       </div>
 
       {/* Query Form */}
-      {facetError && <p role="alert" className="text-sm text-red-700">Filter options could not load: {facetError}</p>}
+      {facetError && <p role="alert" className="text-sm text-red-700">{t('Filter options could not load: {error}', { error: facetError })}</p>}
       <form onSubmit={handleSearch} className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
         <div className="flex flex-wrap gap-4 items-end">
-          <FilterSelect label="Rank (Required)" value={rank} options={RANKS} onChange={setRank} />
-          <FilterSelect label="Dynasty" value={dynasty} options={DYNASTIES} onChange={setDynasty} />
-          <FilterSelect label="Province" value={province} options={PROVINCES} onChange={setProvince} />
-          <FilterSelect label="Region" value={region} options={REGIONS} onChange={setRegion} />
-          <FilterSelect label="Sex" value={sex} options={SEXES} onChange={setSex} />
-          <FilterSelect label="Subsistence" value={subsistence} options={SUBSISTENCES} onChange={setSubsistence} />
-          <FilterSelect label="Top N" value={topN} options={TOP_NS} onChange={setTopN} />
+          <FilterSelect label={t('Rank (Required)')} value={rank} options={RANKS} onChange={setRank} />
+          <FilterSelect label={t('Dynasty')} value={dynasty} options={DYNASTIES} onChange={setDynasty} />
+          <FilterSelect label={t('Province')} value={province} options={PROVINCES} onChange={setProvince} />
+          <FilterSelect label={t('Region')} value={region} options={REGIONS} onChange={setRegion} />
+          <FilterSelect label={t('Sex')} value={sex} options={SEXES} onChange={setSex} />
+          <FilterSelect label={t('Subsistence')} value={subsistence} options={SUBSISTENCES} onChange={setSubsistence} />
+          <FilterSelect label={t('Top N')} value={topN} options={TOP_NS} onChange={setTopN} />
           
           <div className="flex gap-2">
             <button
               type="submit"
               className="px-5 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 transition-colors font-medium shadow-sm"
             >
-              Analyze
+              {t('Analyze')}
             </button>
             <button
               type="button"
               onClick={handleReset}
               className="px-4 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
             >
-              Reset
+              {t('Reset')}
             </button>
             <a
               href={getTaxaExportUrl(exportParams)}
               className="px-4 py-1.5 text-sm border border-teal-200 text-teal-700 rounded-lg hover:bg-teal-50 transition-colors"
             >
-              Download species table
+              {t('Download species table')}
             </a>
           </div>
         </div>
@@ -174,6 +186,7 @@ export default function TaxaPage() {
 
       {error && (
         <div className="bg-red-50 text-red-700 border border-red-200 rounded-lg px-4 py-3 text-sm">
+          <p className="font-medium">{t('Failed to load taxa')}</p>
           {error}
         </div>
       )}
@@ -186,13 +199,16 @@ export default function TaxaPage() {
           <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
             <h2 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wider flex items-center gap-2">
                <span className="w-1.5 h-4 bg-indigo-500 rounded-full"></span>
-               Top {filters.top_n} {filters.rank}s (by Mean Abundance)
+               {t('Top {count} {rank} (by Mean Abundance)', {
+                 count: filters.top_n ?? 20,
+                 rank: locale === 'en' ? PLURAL_RANKS[filters.rank] : label(filters.rank),
+               })}
             </h2>
             {loading ? (
               <div className="h-80 flex items-center justify-center">
                  <div className="text-indigo-500 flex flex-col items-center gap-3">
                    <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-                   <span className="text-sm font-medium">Aggregating data...</span>
+                   <span className="text-sm font-medium">{t('Aggregating data...')}</span>
                  </div>
               </div>
             ) : data.length > 0 ? (
@@ -200,7 +216,7 @@ export default function TaxaPage() {
             ) : (
               <div className="h-80 flex items-center justify-center flex-col gap-2">
                 <span className="text-4xl">🧫</span>
-                <span className="text-sm text-gray-400 font-medium">No taxonomic records found for this subset.</span>
+                <span className="text-sm text-gray-400 font-medium">{t('No taxonomic records found for this subset.')}</span>
               </div>
             )}
           </div>
@@ -208,55 +224,55 @@ export default function TaxaPage() {
           {/* Table */}
           <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
              <div className="px-6 py-4 border-b border-gray-100 bg-gray-50">
-              <h3 className="text-sm font-semibold text-gray-700">Abundance Statistics ({data.length} records)</h3>
+              <h3 className="text-sm font-semibold text-gray-700">{t('Abundance Statistics ({count} records)', { count: data.length })}</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm whitespace-nowrap">
                 <thead className="bg-white border-b border-gray-200">
                   <tr>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase">Taxon Name</th>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase">Tax ID</th>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">Mean Abundance</th>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">Median Abundance</th>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">Prevalence (Samples)</th>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">Total Reads</th>
-                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-center">Action</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase">{t('Taxon Name')}</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase">{t('Tax ID')}</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">{t('Mean Abundance')}</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">{t('Median Abundance')}</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">{t('Prevalence (Samples)')}</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-right">{t('Total Reads')}</th>
+                    <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase text-center">{t('Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {loading ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-12 text-center text-sm text-gray-400 animate-pulse">
-                        Calculating statistics...
+                        {t('Calculating statistics...')}
                       </td>
                     </tr>
                   ) : data.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-sm text-gray-400">
-                        No records available.
+                        {t('No records available.')}
                       </td>
                     </tr>
                   ) : (
-                    data.map((t) => (
-                      <tr key={t.taxid} className="hover:bg-indigo-50/50 transition-colors">
-                        <td className="px-4 py-2.5 italic text-gray-900 font-medium">{t.name}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-gray-400">{t.taxid}</td>
+                    data.map((taxon) => (
+                      <tr key={taxon.taxid} className="hover:bg-indigo-50/50 transition-colors">
+                        <td className="px-4 py-2.5 italic text-gray-900 font-medium">{taxon.name}</td>
+                        <td className="px-4 py-2.5 font-mono text-xs text-gray-400">{taxon.taxid}</td>
                         <td className="px-4 py-2.5 text-right font-mono font-medium text-indigo-700">
-                          {(t.mean_abundance * 100).toFixed(4)}%
+                          {(taxon.mean_abundance * 100).toFixed(4)}%
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-gray-600">
-                          {(t.median_abundance * 100).toFixed(4)}%
+                          {(taxon.median_abundance * 100).toFixed(4)}%
                         </td>
-                        <td className="px-4 py-2.5 text-right text-gray-800">{t.detected_sample_count} / {t.sample_count}</td>
+                        <td className="px-4 py-2.5 text-right text-gray-800">{taxon.detected_sample_count} / {taxon.sample_count}</td>
                         <td className="px-4 py-2.5 text-right font-mono text-gray-600">
-                          {t.total_reads.toLocaleString()}
+                          {taxon.total_reads.toLocaleString(locale)}
                         </td>
                         <td className="px-4 py-2.5 text-center">
                           <Link
-                            href={`/taxa/distribution?taxid=${t.taxid}&rank=${filters.rank}`}
+                            href={`/taxa/distribution?taxid=${taxon.taxid}&rank=${filters.rank}`}
                             className="inline-block px-3 py-1 bg-white border border-gray-200 text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 text-xs rounded transition-colors"
                           >
-                            View distribution →
+                            {t('View distribution →')}
                           </Link>
                         </td>
                       </tr>
